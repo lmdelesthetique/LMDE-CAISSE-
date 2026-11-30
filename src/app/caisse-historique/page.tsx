@@ -1452,6 +1452,8 @@ export default function CaisseHistoriquePage() {
 
   const realFiltered = filtered.filter(t => {
     if (t.is_demo === true) return false;
+    // Shopify receipts are already counted in shopifyCA via Shopify API — exclude to avoid double-counting
+    if ((t.cashier_name ?? '').trim() === 'Shopify') return false;
     const cn = (t.client_name ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
     return cn !== 'CHRISTY LHOMME';
   });

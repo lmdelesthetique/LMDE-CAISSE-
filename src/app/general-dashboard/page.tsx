@@ -164,6 +164,8 @@ export default function GeneralDashboardPage() {
         .then(r => r.ok ? r.json() : []).catch(() => []);
       const isReal = (r: any) => {
         if (r.is_demo === true) return false;
+        // Shopify receipts (created by webhook) are already counted in shopifyCA via Shopify API — exclude to avoid double-counting
+        if ((r.cashier_name ?? '').trim() === 'Shopify') return false;
         const cn = (r.client_name ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
         return cn !== 'CHRISTY LHOMME';
       };
