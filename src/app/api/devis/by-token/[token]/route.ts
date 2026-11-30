@@ -28,12 +28,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       const { data: products } = await supabase
         .from('products')
         .select('id, name, ref, sell_price_ttc, image_url, stock, category')
-        .gt('stock', 0)
         .gt('sell_price_ttc', 0)
         .neq('product_status', 'inactive')
         .eq('category', category)
         .order('name')
-        .limit(1000);
+        .limit(2000);
       return NextResponse.json({ products: products ?? [] });
     }
 
@@ -43,12 +42,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const { data: products } = await supabase
       .from('products')
       .select('id, name, ref, sell_price_ttc, image_url, stock, category')
-      .gt('stock', 0)
       .gt('sell_price_ttc', 0)
       .neq('product_status', 'inactive')
       .or(`name.ilike.%${safeQ}%,ref.ilike.%${safeQ}%`)
       .order('name')
-      .limit(60);
+      .limit(100);
 
     return NextResponse.json({ products: products ?? [] });
   }
@@ -71,7 +69,6 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const { data: catProducts } = await supabase
     .from('products')
     .select('category, image_url')
-    .gt('stock', 0)
     .gt('sell_price_ttc', 0)
     .neq('product_status', 'inactive')
     .not('category', 'is', null)

@@ -465,7 +465,7 @@ export default function DevisClientPage() {
                     {searchQ.length >= 2
                       ? `${searchResults.length} produit${searchResults.length > 1 ? 's' : ''} trouvé${searchResults.length > 1 ? 's' : ''}`
                       : catalogView === 'products'
-                        ? `${categoryProducts.length} produit${categoryProducts.length > 1 ? 's' : ''} en stock`
+                        ? `${categoryProducts.length} produit${categoryProducts.length > 1 ? 's' : ''}`
                         : 'Sélectionne une catégorie'}
                   </p>
                 </div>
