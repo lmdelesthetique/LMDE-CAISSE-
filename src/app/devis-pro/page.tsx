@@ -307,7 +307,7 @@ export default function DevisProPage() {
   const fetchDevis = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/devis-pro?limit=200');
+      const res = await fetch('/api/devis-pro?limit=1000');
       const json = await res.json();
       setDevisList(json.devis ?? []);
     } catch {

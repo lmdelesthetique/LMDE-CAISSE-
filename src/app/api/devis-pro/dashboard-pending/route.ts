@@ -12,9 +12,8 @@ export async function GET() {
       client:clients(id, first_name, last_name, phone, whatsapp)
     `)
     .in('statut', ['client_valide', 'client_modifie'])
-    .not('date_reassort', 'is', null)
     .order('updated_at', { ascending: false })
-    .limit(50);
+    .limit(100);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

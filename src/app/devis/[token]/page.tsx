@@ -516,7 +516,7 @@ export default function DevisClientPage() {
                           </div>
                           <div className="p-2.5 flex flex-col gap-0.5">
                             <p className="text-xs font-semibold text-gray-900 leading-tight line-clamp-2">{p.name}</p>
-                            <p className="text-sm font-bold text-[#B8960C] mt-0.5">{p.sell_price_ttc.toFixed(2)} €</p>
+                            <p className="text-sm font-bold text-[#B8960C] mt-0.5">{(p.sell_price_ttc ?? 0).toFixed(2)} €</p>
                             <p className={`text-[10px] font-medium ${p.stock <= 0 ? 'text-red-400' : p.stock <= 3 ? 'text-orange-400' : 'text-gray-400'}`}>
                               {p.stock <= 0 ? 'Rupture' : `${p.stock} en stock`}
                             </p>

@@ -22,9 +22,9 @@ export async function GET(req: NextRequest) {
     const { data, error } = await supabase
       .from('devis_pro')
       .select('id, numero, date_reassort, relance_auto_sent_at, client:clients(first_name, last_name, phone, whatsapp)')
+      .in('statut', ['envoye', 'brouillon'])
       .lte('date_reassort', today)
       .not('date_reassort', 'is', null)
-      .not('statut', 'eq', 'annule')
       .or(`relance_auto_sent_at.is.null,relance_auto_sent_at.lt.${cutoff}`);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ due: data?.length ?? 0, devis: data ?? [] });
@@ -53,15 +53,16 @@ export async function POST(req: NextRequest) {
     .select(`
       id, numero, date_reassort, items, client_token, created_at,
       client:clients(id, first_name, last_name, phone, whatsapp, email)
-    `)
-    .not('statut', 'eq', 'annule');
+    `);
 
   if (forceDevisId) {
-    // Force send for a specific devis (manual from dashboard)
-    query = query.eq('id', forceDevisId);
+    // Force send for a specific devis (manual from dashboard) — allow any non-annulé
+    query = query.eq('id', forceDevisId).not('statut', 'eq', 'annule');
   } else {
-    // Auto: only devis with date_reassort due and not sent in last 25 days
+    // Auto: only devis the client hasn't responded to yet (envoye or brouillon)
+    // — never relance client_valide/modifie (already responded), pret/livre (being processed)
     query = query
+      .in('statut', ['envoye', 'brouillon'])
       .lte('date_reassort', today)
       .not('date_reassort', 'is', null)
       .or(`relance_auto_sent_at.is.null,relance_auto_sent_at.lt.${new Date(Date.now() - 25 * 24 * 3600 * 1000).toISOString()}`);

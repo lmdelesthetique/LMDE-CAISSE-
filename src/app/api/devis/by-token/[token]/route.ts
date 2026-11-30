@@ -29,18 +29,24 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         .from('products')
         .select('id, name, ref, sell_price_ttc, image_url, stock, category')
         .gt('stock', 0)
+        .gt('sell_price_ttc', 0)
+        .neq('product_status', 'inactive')
         .eq('category', category)
         .order('name')
         .limit(1000);
       return NextResponse.json({ products: products ?? [] });
     }
 
+    // Sanitize: escape LIKE wildcards, strip commas (PostgREST .or() uses comma as separator)
+    const safeQ = q.replace(/[%_\\]/g, '\\$&').replace(/,/g, ' ');
     // Search
     const { data: products } = await supabase
       .from('products')
       .select('id, name, ref, sell_price_ttc, image_url, stock, category')
       .gt('stock', 0)
-      .or(`name.ilike.%${q}%,ref.ilike.%${q}%`)
+      .gt('sell_price_ttc', 0)
+      .neq('product_status', 'inactive')
+      .or(`name.ilike.%${safeQ}%,ref.ilike.%${safeQ}%`)
       .order('name')
       .limit(60);
 
@@ -61,11 +67,13 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
   if (error || !devis) return NextResponse.json({ error: 'Devis introuvable' }, { status: 404 });
 
-  // Fetch enough products to build category list (with images)
+  // Fetch enough products to build category list (with images) — only active, priced, in-stock
   const { data: catProducts } = await supabase
     .from('products')
     .select('category, image_url')
     .gt('stock', 0)
+    .gt('sell_price_ttc', 0)
+    .neq('product_status', 'inactive')
     .not('category', 'is', null)
     .order('category, name')
     .limit(5000);
@@ -111,6 +119,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
 
   const response: 'accepted' | 'modified' = body.response;
+  if (response !== 'accepted' && response !== 'modified') {
+    return NextResponse.json({ error: 'Réponse invalide' }, { status: 400 });
+  }
   const newStatut = response === 'accepted' ? 'client_valide' : 'client_modifie';
 
   const patch: Record<string, any> = {

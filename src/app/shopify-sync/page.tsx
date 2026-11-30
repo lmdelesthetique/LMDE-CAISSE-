@@ -887,7 +887,7 @@ export default function ShopifySyncPage() {
 
   // ── Repair missing shopify_product_id for existing links ───────────────────
   const handleRepairProductIds = useCallback(async () => {
-    if (!confirm('Réparer les liens Shopify manquants ? L\'opération lit chaque variant depuis Shopify pour récupérer le product_id. Cela peut prendre quelques secondes.')) return;
+    if (!confirm('Réparer les liens Shopify manquants ? L\'opération lit chaque variant pour récupérer shopify_product_id et shopify_inventory_item_id. Cela peut prendre quelques secondes.')) return;
     setRepairingIds(true);
     setRepairResult(null);
     try {

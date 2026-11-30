@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     .select(`
       *,
       client:clients(id, firstName:first_name, lastName:last_name, phone, clientType:client_type, whatsapp, email),
-      created_by:employees(id, first_name, last_name, avatar_initials)
+      created_by:employees!created_by_employee_id(id, first_name, last_name, avatar_initials)
     `)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
@@ -39,12 +39,18 @@ export async function POST(req: NextRequest) {
 
   const supabase = createAdminClient();
 
-  // Numero: YYMM-RAND4 avoids race conditions from count-based approach
+  // Numero: DEV-YYMM-RAND5 — retry until unique to avoid silent duplicates
   const _now = new Date();
   const _yy = _now.getFullYear().toString().slice(-2);
   const _mm = String(_now.getMonth() + 1).padStart(2, '0');
-  const _rand = Math.floor(Math.random() * 9000) + 1000;
-  const numero = `DEV-${_yy}${_mm}-${_rand}`;
+  let numero = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const _rand = Math.floor(Math.random() * 90000) + 10000;
+    const candidate = `DEV-${_yy}${_mm}-${_rand}`;
+    const { count } = await supabase.from('devis_pro').select('id', { count: 'exact', head: true }).eq('numero', candidate);
+    if (!count) { numero = candidate; break; }
+  }
+  if (!numero) return NextResponse.json({ error: 'Impossible de générer un numéro unique — réessayez.' }, { status: 500 });
 
   const payload = {
     client_id: body.client_id,

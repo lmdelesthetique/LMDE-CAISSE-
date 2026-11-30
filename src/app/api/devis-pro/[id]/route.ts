@@ -227,7 +227,8 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
       // Create a delivered record (shortcut flow — was marked livre directly)
       await supabase.from('deliveries').insert({
         client_name: clientName,
-        client_phone: devis.client?.first_name ? null : null,
+        client_phone: devis.client?.phone || devis.client?.whatsapp || null,
+        client_id: devis.client_id || null,
         delivery_address: devis.adresse_livraison,
         delivery_notes: devis.notes_preparation || null,
         products: items.filter((i: any) => !String(i.id || '').startsWith('custom-')).map((i: any) => ({
@@ -265,6 +266,7 @@ async function createLivraisonPending(supabase: ReturnType<typeof createAdminCli
   const { data: delivery } = await supabase.from('deliveries').insert({
     client_name: clientName,
     client_phone: clientPhone,
+    client_id: devis.client_id || null,
     delivery_address: devis.adresse_livraison,
     delivery_notes: devis.notes_preparation || null,
     products: items.filter((i: any) => !String(i.id || '').startsWith('custom-')).map((i: any) => ({
@@ -287,7 +289,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('devis_pro')
-    .select(`*, client:clients(id, firstName:first_name, lastName:last_name, phone, whatsapp, clientType:client_type, address, city, country), created_by:employees(id, first_name, last_name, avatar_initials)`)
+    .select(`*, client:clients(id, firstName:first_name, lastName:last_name, phone, whatsapp, clientType:client_type, address, city, country), created_by:employees!created_by_employee_id(id, first_name, last_name, avatar_initials)`)
     .eq('id', id)
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -365,7 +367,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     // Refetch to include receipt_id written by createReceiptFromDevis
     const { data: refreshed } = await supabase
       .from('devis_pro')
-      .select(`*, client:clients(id, firstName:first_name, lastName:last_name, phone, whatsapp, clientType:client_type, address, city, country), created_by:employees(id, first_name, last_name, avatar_initials)`)
+      .select(`*, client:clients(id, firstName:first_name, lastName:last_name, phone, whatsapp, clientType:client_type, address, city, country), created_by:employees!created_by_employee_id(id, first_name, last_name, avatar_initials)`)
       .eq('id', id)
       .single();
     return NextResponse.json({ devis: refreshed ?? data });
@@ -392,6 +394,17 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const { id } = await params;
   const supabase = createAdminClient();
+
+  const { data: existing } = await supabase
+    .from('devis_pro')
+    .select('statut')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (existing?.statut === 'livre') {
+    return NextResponse.json({ error: 'Ce devis est livré — suppression impossible. Annulez-le si nécessaire.' }, { status: 400 });
+  }
+
   const { error } = await supabase.from('devis_pro').delete().eq('id', id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
