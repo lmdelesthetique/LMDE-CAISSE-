@@ -253,7 +253,11 @@ async function runBackfill(req: NextRequest, dryRun: boolean) {
 
   for (const p of (allProducts ?? []) as any[]) {
     if (p.shopify_variant_id) byVariantId.set(String(p.shopify_variant_id), p);
-    if (p.shopify_product_id) byProductId.set(String(p.shopify_product_id), p);
+    // First-wins: don't overwrite — prevents non-deterministic matching when multiple
+    // POS products share the same shopify_product_id (e.g. colour variants)
+    if (p.shopify_product_id && !byProductId.has(String(p.shopify_product_id))) {
+      byProductId.set(String(p.shopify_product_id), p);
+    }
     if (p.ref) bySku.set(p.ref.toLowerCase().trim(), p);
     if (p.barcode) bySku.set(p.barcode.toLowerCase().trim(), p);
   }
@@ -320,19 +324,34 @@ async function runBackfill(req: NextRequest, dryRun: boolean) {
         const found = bySku.get(item.sku.toLowerCase().trim());
         if (found) { product = found; lineResult.matched_by = 'sku'; }
       }
-      // Level 3: match by Shopify product_id (stored shopify_product_id vs order product_id)
+      // Level 3: match by Shopify product_id — tentative only when the found POS product has
+      // no shopify_variant_id (imprecise link). Level 4 runs regardless to find a better match.
+      let level3Tentative: { id: string; name: string; stock: number } | null = null;
       if (!product && item.product_id) {
         const found = byProductId.get(String(item.product_id));
-        if (found) { product = found; lineResult.matched_by = 'variant_id'; }
+        if (found) {
+          if ((found as any).shopify_variant_id) {
+            // Precise link: trust it
+            product = found; lineResult.matched_by = 'variant_id';
+          } else {
+            // Imprecise link: keep as fallback, let Level 4 try first
+            level3Tentative = found;
+          }
+        }
       }
-      // Level 4: fetch ALL variants of the Shopify product and check if any are in our POS
-      // Handles the case where the POS was linked to a different variant of the same product
+      // Level 4: fetch ALL variants of the Shopify product and check if any are in our POS.
+      // Runs even when Level 3 found a tentative match — finds the correct variant-linked product
+      // (e.g. "5 IN 1 BUILDER" linked via shopify_variant_id when sold order has a sibling variant)
       if (!product && item.product_id) {
         const variantIds = await fetchShopifyVariantIds(String(item.product_id));
         for (const vid of variantIds) {
           const found = byVariantId.get(String(vid));
           if (found) { product = found; lineResult.matched_by = 'variant_id'; break; }
         }
+      }
+      // Level 3 fallback: use tentative match only if Level 4 also failed
+      if (!product && level3Tentative) {
+        product = level3Tentative; lineResult.matched_by = 'variant_id';
       }
 
       if (!product) {
@@ -385,14 +404,16 @@ async function runBackfill(req: NextRequest, dryRun: boolean) {
             } catch { /* non-blocking */ }
           }
 
+          // Don't overwrite an existing shopify_variant_id — it represents a good existing link
+          // that could be a sibling variant; overwriting would corrupt Level 1 matching for other orders.
+          const hasExistingVariantId = !!autoCandidate.shopify_variant_id;
           await supabase.from('products').update({
             shopify_product_id: newProductId,
-            ...(newVariantId ? { shopify_variant_id: newVariantId } : {}),
-            ...(newInventoryItemId ? { shopify_inventory_item_id: newInventoryItemId } : {}),
+            ...(!hasExistingVariantId && newVariantId ? { shopify_variant_id: newVariantId } : {}),
+            ...(newInventoryItemId && !autoCandidate.shopify_inventory_item_id ? { shopify_inventory_item_id: newInventoryItemId } : {}),
             shopify: true,
           }).eq('id', autoCandidate.id);
-          byProductId.set(newProductId, autoCandidate);
-          if (newVariantId) byVariantId.set(newVariantId, autoCandidate);
+          // Do NOT mutate byVariantId/byProductId in-memory — keeps matching stable for the whole run
           product = autoCandidate;
           lineResult.matched_by = 'sku';
           lineResult.reason = `Auto-lié par nom (score ${Math.round(autoCandidateScore * 100)}%) — liens Shopify corrigés`;
