@@ -33,7 +33,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (supplierId && supplierName) {
-      q = (q as any).or(`supplier_id.eq.${supplierId},supplier.ilike.${supplierName}`);
+      // Wrap supplierName in double quotes so PostgREST treats commas inside the
+      // name as literals (not condition separators). Without this, supplier names
+      // containing commas (e.g. "PODO DISQUE , LAMPE PRO") break the OR filter.
+      const safeName = supplierName.replace(/"/g, '""');
+      q = (q as any).or(`supplier_id.eq.${supplierId},supplier.ilike."${safeName}"`);
     } else if (supplierId) {
       q = q.eq('supplier_id', supplierId);
     }
