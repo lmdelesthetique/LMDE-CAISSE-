@@ -127,13 +127,29 @@ async function deductSingleLine(params: {
   const stockBefore = Number(product.stock) || 0;
   const newStock = Math.max(0, stockBefore - qty);
 
-  await supabase.from('products')
+  const { data: updatedRows, error: updateError } = await supabase
+    .from('products')
     .update({ stock: newStock, updated_at: new Date().toISOString() })
-    .eq('id', posProductId);
+    .eq('id', posProductId)
+    .select('id, stock');
+
+  if (updateError) {
+    console.error('[deductSingleLine] update error:', updateError.message);
+    return NextResponse.json({ error: `Erreur mise à jour stock: ${updateError.message}`, deducted: false }, { status: 500 });
+  }
+  if (!updatedRows?.length) {
+    return NextResponse.json({ error: 'Aucune ligne modifiée — ID invalide?', deducted: false }, { status: 404 });
+  }
+
+  // Verify the value was actually saved (a DB trigger could override it)
+  const savedStock = Number(updatedRows[0].stock);
+  if (savedStock !== newStock) {
+    console.warn(`[deductSingleLine] stock written=${newStock} but DB has ${savedStock} — trigger override?`);
+  }
 
   await syncColorStocksToTotal(supabase, posProductId, newStock);
 
-  await supabase.from('stock_movements_log').insert({
+  const { error: logError } = await supabase.from('stock_movements_log').insert({
     product_id: posProductId,
     product_name: product.name,
     movement_type: 'sale',
@@ -147,6 +163,10 @@ async function deductSingleLine(params: {
     created_at: new Date().toISOString(),
   });
 
+  if (logError) {
+    console.error('[deductSingleLine] log insert error:', logError.message);
+  }
+
   if (newStock === 0) {
     await supabase.from('products')
       .update({ status: 'rupture', product_status: 'rupture' })
@@ -158,8 +178,9 @@ async function deductSingleLine(params: {
     ok: true,
     deducted: true,
     stock_before: stockBefore,
-    stock_after: newStock,
+    stock_after: savedStock,
     product_name: product.name,
+    ...(logError ? { warning: 'Log non enregistré: ' + logError.message } : {}),
   });
 }
 
