@@ -6,7 +6,6 @@ import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 const CLIENT_SECRET = process.env.SHOPIFY_CLIENT_SECRET!;
 
-
 interface ShopifyAddress {
   name?: string;
   address1?: string;
@@ -42,7 +41,7 @@ interface ShopifyOrder {
   line_items?: ShopifyLineItem[];
 }
 
-// ── Fulfillment type classification ───────────────────────────────────────────
+// ── Fulfillment classification ─────────────────────────────────────────────────
 
 type FulfillmentType = 'local_delivery' | 'expedition' | 'pickup';
 
@@ -51,31 +50,44 @@ const LOCAL_KEYWORDS  = ['local', 'domicile', 'coursier', 'livraison locale', 'e
 
 function classifyFulfillment(order: ShopifyOrder): FulfillmentType {
   const ship = order.shipping_address;
-
-  // No shipping address or empty → pickup
   if (!ship || !ship.address1?.trim()) return 'pickup';
-
-  const lines = order.shipping_lines ?? [];
-  const shippingText = lines
+  const shippingText = (order.shipping_lines ?? [])
     .map((sl) => `${sl.code ?? ''} ${sl.title ?? ''}`.toLowerCase())
     .join(' ');
-
   if (PICKUP_KEYWORDS.some((kw) => shippingText.includes(kw))) return 'pickup';
   if (LOCAL_KEYWORDS.some((kw) => shippingText.includes(kw))) return 'local_delivery';
-
-  // Has shipping address but no local/pickup keywords → expedition (Colissimo / standard)
   return 'expedition';
 }
 
 function buildAddress(ship: ShopifyAddress): string {
-  return [ship.address1, ship.address2, ship.city, ship.zip, ship.country]
-    .filter(Boolean)
-    .join(', ');
+  return [ship.address1, ship.address2, ship.city, ship.zip, ship.country].filter(Boolean).join(', ');
 }
 
 function getPhone(order: ShopifyOrder): string | null {
   return order.phone || order.shipping_address?.phone || order.billing_address?.phone || null;
 }
+
+// ── Name-based matching (same algorithm as backfill) ──────────────────────────
+
+function normName(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/(\d)([a-z])/g, '$1 $2')
+    .replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function wordOverlapScore(a: string, b: string): number {
+  const wa = normName(a).split(' ').filter(w => w.length >= 3);
+  const nb = normName(b);
+  if (!wa.length) return 0;
+  return wa.filter(w => nb.includes(w)).length / wa.length;
+}
+
+type POSProduct = { id: string; name: string; stock: number; shopify: boolean; shopify_product_id: string | null; shopify_variant_id: string | null };
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -105,16 +117,28 @@ export async function POST(req: NextRequest) {
   const shopifyOrderId = String(order.id);
   const orderRef = String(order.order_number);
 
-  // ── Stock deduction (idempotent per product+order) ─────────────────────────
-  // No order-level guard — per-product check below handles idempotency.
-  // Order-level guard would block re-processing orders where new products
-  // became linked after the first webhook fired.
+  // ── Stock deduction ────────────────────────────────────────────────────────
+  // Lazy cache: load ALL POS products only if ID-based matching fails for any item.
+  // This avoids a heavy DB fetch when all products are already properly linked.
+  let allPosProducts: POSProduct[] | null = null;
+
+  async function loadAllPosProducts(): Promise<POSProduct[]> {
+    if (allPosProducts !== null) return allPosProducts;
+    const { data } = await supabase
+      .from('products')
+      .select('id, name, stock, shopify, shopify_product_id, shopify_variant_id')
+      .neq('product_status', 'inactive')
+      .range(0, 4999);
+    allPosProducts = (data ?? []) as POSProduct[];
+    return allPosProducts;
+  }
+
   for (const item of lineItems) {
     if (!item.quantity) continue;
 
-    // Try by shopify_variant_id first, then fall back to ref (SKU)
     let product: { id: string; name: string; stock: number } | null = null;
 
+    // Level 1: shopify_variant_id (fastest, most precise)
     if (item.variant_id) {
       const { data } = await supabase
         .from('products')
@@ -124,6 +148,7 @@ export async function POST(req: NextRequest) {
       product = data;
     }
 
+    // Level 2: ref/SKU
     if (!product && item.sku) {
       const { data } = await supabase
         .from('products')
@@ -133,9 +158,7 @@ export async function POST(req: NextRequest) {
       product = data;
     }
 
-    // Fallback: match by Shopify product_id — handles multi-variant products where
-    // the sold variant_id differs from the one stored in the POS link.
-    // Use limit(1)+array select to avoid maybeSingle() returning null when 2+ rows match.
+    // Level 3: shopify_product_id — use limit(1) to handle duplicates safely
     if (!product && item.product_id) {
       const { data: rows } = await supabase
         .from('products')
@@ -145,9 +168,48 @@ export async function POST(req: NextRequest) {
       product = rows?.[0] ?? null;
     }
 
+    // Level 4: name-based matching — same algorithm as backfill
+    // Prioritises already-linked products (shopify:true) at a lower threshold (0.30)
+    // so that "TOP COAT SUPER BRILLANT BORN PRETTY" → "BORN PRETTY TOP COAT MATTE" works.
+    // Falls back to any product at a stricter threshold (0.50).
+    // On match: auto-writes Shopify IDs to POS product so future webhooks use Level 1-3.
+    if (!product) {
+      const searchTitle = item.name || item.title || '';
+      if (searchTitle) {
+        const allProducts = await loadAllPosProducts();
+
+        let bestLinked: POSProduct | null = null;
+        let bestLinkedScore = 0;
+        let bestAny: POSProduct | null = null;
+        let bestAnyScore = 0;
+
+        for (const p of allProducts) {
+          const score = wordOverlapScore(searchTitle, p.name);
+          if (p.shopify && score > bestLinkedScore) { bestLinkedScore = score; bestLinked = p; }
+          if (score > bestAnyScore) { bestAnyScore = score; bestAny = p; }
+        }
+
+        const match = (bestLinked && bestLinkedScore >= 0.30)
+          ? bestLinked
+          : (bestAny && bestAnyScore >= 0.50 ? bestAny : null);
+
+        if (match) {
+          // Auto-link: write Shopify IDs back so the next order skips this fallback
+          const linkFields: Record<string, string | boolean> = { shopify: true };
+          if (item.product_id) linkFields.shopify_product_id = String(item.product_id);
+          if (item.variant_id)  linkFields.shopify_variant_id  = String(item.variant_id);
+          await supabase.from('products').update(linkFields).eq('id', match.id);
+          product = match;
+          console.log(`[webhook] auto-linked "${searchTitle}" → "${match.name}" (order #${orderRef})`);
+        } else {
+          console.warn(`[webhook] no match for "${searchTitle}" (variant:${item.variant_id}, sku:${item.sku ?? '-'}) in order #${orderRef}`);
+        }
+      }
+    }
+
     if (!product) continue;
 
-    // Per-product idempotency: skip if this product was already deducted for this order
+    // Per-product idempotency: skip if already deducted for this order
     const { data: existingLog } = await supabase
       .from('stock_movements_log')
       .select('id')
@@ -155,21 +217,24 @@ export async function POST(req: NextRequest) {
       .eq('reference', orderRef)
       .eq('product_id', product.id)
       .maybeSingle();
-
     if (existingLog) continue;
 
     const stockBefore = Number(product.stock) || 0;
     const newStock = Math.max(0, stockBefore - item.quantity);
 
-    await supabase
+    const { error: updateErr } = await supabase
       .from('products')
       .update({ stock: newStock, updated_at: new Date().toISOString() })
       .eq('id', product.id);
 
-    // Keep color variant quantities in sync with the new product total
+    if (updateErr) {
+      console.error(`[webhook] stock update failed for "${product.name}":`, updateErr.message);
+      continue;
+    }
+
     await syncColorStocksToTotal(supabase, product.id, newStock);
 
-    await supabase.from('stock_movements_log').insert({
+    const { error: logErr } = await supabase.from('stock_movements_log').insert({
       product_id: product.id,
       product_name: product.name,
       movement_type: 'sale',
@@ -183,6 +248,10 @@ export async function POST(req: NextRequest) {
       created_at: new Date().toISOString(),
     });
 
+    if (logErr) {
+      console.error(`[webhook] log insert failed for "${product.name}":`, logErr.message);
+    }
+
     if (newStock === 0) {
       await supabase
         .from('products')
@@ -192,10 +261,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // ── Receipt creation for revenue tracking ─────────────────────────────────
+  // ── Receipt creation ───────────────────────────────────────────────────────
   const totalAmount = order.total_price ? parseFloat(order.total_price) : null;
   if (totalAmount && totalAmount > 0) {
-    // Idempotency: skip if receipt already exists for this Shopify order
     const { data: existingReceipt } = await supabase
       .from('receipts')
       .select('id')
@@ -209,29 +277,21 @@ export async function POST(req: NextRequest) {
       const dd = String(now.getDate()).padStart(2, '0');
       const rand = Math.floor(Math.random() * 9000) + 1000;
       const ticketNumber = `TKT-${yy}${mm}${dd}-${rand}`;
-
       const subtotalHT = Math.round((totalAmount / 1.085) * 100) / 100;
       const totalTVA = Math.round((totalAmount - subtotalHT) * 100) / 100;
-
-      const receiptItems = lineItems.map((item) => ({
-        name: item.name || item.title || '',
-        qty: item.quantity,
-        quantity: item.quantity,
-        price: item.price ? parseFloat(item.price) : 0,
-        total: item.price ? parseFloat(item.price) * item.quantity : 0,
-        sku: item.sku || undefined,
-      }));
-
-      const clientName =
-        order.shipping_address?.name ||
-        order.billing_address?.name ||
-        order.customer?.email ||
-        'Client Shopify';
+      const clientName = order.shipping_address?.name || order.billing_address?.name || order.customer?.email || 'Client Shopify';
 
       const { error: receiptErr } = await supabase.from('receipts').insert({
         ticket_number: ticketNumber,
-        items: receiptItems,
-        items_count: receiptItems.length,
+        items: lineItems.map((item) => ({
+          name: item.name || item.title || '',
+          qty: item.quantity,
+          quantity: item.quantity,
+          price: item.price ? parseFloat(item.price) : 0,
+          total: item.price ? parseFloat(item.price) * item.quantity : 0,
+          sku: item.sku || undefined,
+        })),
+        items_count: lineItems.length,
         subtotal_ht: subtotalHT,
         total_tva: totalTVA,
         total_amount: totalAmount,
@@ -254,7 +314,7 @@ export async function POST(req: NextRequest) {
 
   // ── Fulfillment routing ────────────────────────────────────────────────────
   const fulfillmentType = classifyFulfillment(order);
-  const products = lineItems.map((item) => ({
+  const fulfillmentProducts = lineItems.map((item) => ({
     name: item.name || item.title || '',
     qty: item.quantity,
     sku: item.sku || undefined,
@@ -265,59 +325,52 @@ export async function POST(req: NextRequest) {
 
   if (fulfillmentType === 'local_delivery') {
     const ship = order.shipping_address!;
-    const { error: deliveryErr } = await supabase.from('deliveries').insert({
+    const { error: err } = await supabase.from('deliveries').insert({
       shopify_order_id: shopifyOrderId,
       shopify_order_number: order.name,
       client_name: ship.name || '',
       client_phone: clientPhone,
       delivery_address: buildAddress(ship),
       delivery_notes: order.note || null,
-      products,
+      products: fulfillmentProducts,
       total_amount: totalAmount,
       status: 'pending',
       created_at: new Date().toISOString(),
     });
-    // Ignore unique violation (23505) — order already recorded
-    if (deliveryErr && !deliveryErr.code?.includes('23505')) {
-      console.error('[webhook] delivery insert error:', deliveryErr.message);
-    }
+    if (err && !err.code?.includes('23505')) console.error('[webhook] delivery insert error:', err.message);
+
   } else if (fulfillmentType === 'expedition') {
     const ship = order.shipping_address!;
-    const carrierTitle = (order.shipping_lines ?? [])[0]?.title || 'Colissimo';
-    const { error: expeditionErr } = await supabase.from('expeditions').insert({
+    const { error: err } = await supabase.from('expeditions').insert({
       shopify_order_id: shopifyOrderId,
       shopify_order_number: order.name,
       client_name: ship.name || '',
       client_phone: clientPhone,
       shipping_address: buildAddress(ship),
-      carrier: carrierTitle,
-      products,
+      carrier: (order.shipping_lines ?? [])[0]?.title || 'Colissimo',
+      products: fulfillmentProducts,
       total_amount: totalAmount,
       notes: order.note || null,
       status: 'pending',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
-    if (expeditionErr && !expeditionErr.code?.includes('23505')) {
-      console.error('[webhook] expedition insert error:', expeditionErr.message);
-    }
+    if (err && !err.code?.includes('23505')) console.error('[webhook] expedition insert error:', err.message);
+
   } else {
-    // pickup
-    const { error: pickupErr } = await supabase.from('pickup_notifications').insert({
+    const { error: err } = await supabase.from('pickup_notifications').insert({
       shopify_order_id: shopifyOrderId,
       shopify_order_number: order.name,
       client_name: order.shipping_address?.name || order.customer?.email || '',
       client_phone: clientPhone,
       client_email: order.customer?.email || null,
-      products,
+      products: fulfillmentProducts,
       total_amount: totalAmount,
       notes: order.note || null,
       status: 'pending',
       created_at: new Date().toISOString(),
     });
-    if (pickupErr && !pickupErr.code?.includes('23505')) {
-      console.error('[webhook] pickup insert error:', pickupErr.message);
-    }
+    if (err && !err.code?.includes('23505')) console.error('[webhook] pickup insert error:', err.message);
   }
 
   updateLastSyncAt().catch(() => {});
