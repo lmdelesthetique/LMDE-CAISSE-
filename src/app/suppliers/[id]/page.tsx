@@ -14,10 +14,6 @@ import OrderFormModal from '../components/OrderFormModal';
 import PaymentFormModal from '../components/PaymentFormModal';
 import ClaimFormModal from '../components/ClaimFormModal';
 import MessagingPanel from '../components/MessagingPanel';
-import { createClient } from '@/lib/supabase/client';
-import { fetchAll } from '@/lib/utils/fetchAll';
-
-const supabase = createClient();
 
 type Tab = 'overview' | 'orders' | 'payments' | 'claims' | 'messages' | 'products' | 'restock';
 
@@ -105,41 +101,40 @@ export default function SupplierDetailPage() {
   const load = useCallback(async () => {
     if (!supplierId) return;
     setLoading(true);
+    // Load supplier first — if it fails, page shows "not found" correctly.
+    // Secondary data is loaded independently so a failure there never hides the supplier.
     try {
-      const [sup, ords, pays, clms, msgs, st] = await Promise.all([
-        supplierService.getById(supplierId),
-        supplierService.getOrders(supplierId),
-        supplierService.getPayments(supplierId),
-        supplierService.getClaims(supplierId),
-        supplierService.getMessages(supplierId),
-        supplierService.getSupplierStats(supplierId),
-      ]);
+      const sup = await supplierService.getById(supplierId);
       setSupplier(sup);
-      setOrders(ords);
-      setPayments(pays);
-      setClaims(clms);
-      setMessages(msgs);
-      setStats(st);
-    } catch (e) {
-      // handle silently
+    } catch {
+      setSupplier(null);
     } finally {
       setLoading(false);
     }
+    // Non-critical parallel loads — each with its own fallback
+    Promise.allSettled([
+      supplierService.getOrders(supplierId),
+      supplierService.getPayments(supplierId),
+      supplierService.getClaims(supplierId),
+      supplierService.getMessages(supplierId),
+      supplierService.getSupplierStats(supplierId),
+    ]).then(([ords, pays, clms, msgs, st]) => {
+      if (ords.status  === 'fulfilled') setOrders(ords.value);
+      if (pays.status  === 'fulfilled') setPayments(pays.value);
+      if (clms.status  === 'fulfilled') setClaims(clms.value);
+      if (msgs.status  === 'fulfilled') setMessages(msgs.value);
+      if (st.status    === 'fulfilled') setStats(st.value);
+    });
   }, [supplierId]);
 
   const loadLinkedProducts = useCallback(async () => {
     if (!supplierId) return;
     setProductsLoading(true);
-    const data = await fetchAll<any>((from, to) =>
-      supabase
-        .from('products')
-        .select('id, name, ref, category, image_url, stock, min_stock, buy_price, sell_price_ttc, product_status, is_suspended')
-        .eq('supplier_id', supplierId)
-        .order('name')
-        .range(from, to)
-    );
-    setLinkedProducts(data);
-    setProductsLoading(false);
+    try {
+      const res = await fetch(`/api/products/list?supplierId=${supplierId}&all=true`);
+      const data = res.ok ? await res.json() : [];
+      setLinkedProducts(data);
+    } catch { setLinkedProducts([]); } finally { setProductsLoading(false); }
   }, [supplierId]);
 
   const loadRestock = useCallback(async () => {
