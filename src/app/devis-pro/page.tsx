@@ -512,6 +512,7 @@ export default function DevisProPage() {
   const addPayment = async () => {
     if (!selected) return;
     if (selected.statut === 'annule') { toast.error('Devis annulé — impossible d\'ajouter un paiement.'); return; }
+    if (selected.statut === 'livre') { toast.error('Devis livré — les paiements sont verrouillés.'); return; }
     const remaining = Math.max(0, selected.client_pays - (selected.paye_total ?? 0));
 
     let amount: number;
@@ -573,7 +574,8 @@ export default function DevisProPage() {
     if (paymentMethod === 'alma') {
       patch.items = newItems;
       patch.client_pays = newClientPays;
-      patch.total_ttc = newClientPays;
+      // total_ttc intentionally NOT updated: it represents product value (afterDiscount + bonus),
+      // not the payment amount. Alma fees inflate client_pays but not the product value given.
     }
 
     const res = await fetch(`/api/devis-pro/${selected.id}`, {
@@ -593,6 +595,7 @@ export default function DevisProPage() {
   const deletePayment = async (idx: number) => {
     if (!selected) return;
     if (selected.statut === 'annule') { toast.error('Devis annulé — impossible de modifier les paiements.'); return; }
+    if (selected.statut === 'livre') { toast.error('Devis livré — les paiements sont verrouillés.'); return; }
     const deleted = selected.paiements[idx];
     const paiements = selected.paiements.filter((_, i) => i !== idx);
     const payeTotal = paiements.reduce((s, p) => s + p.amount, 0);
@@ -601,19 +604,23 @@ export default function DevisProPage() {
     let newItems = selected.items;
     let newClientPays = selected.client_pays;
 
-    // Alma: revert fees item and inflated total when payment is removed
+    // Alma: revert fees item and restore client_pays when payment is removed
     if (deleted?.method === 'alma') {
       newItems = selected.items.filter((i: DevisItem) => !String(i.id || '').startsWith('custom-alma-frais'));
       const globalDisc = Number(selected.discount_pct) || 0;
-      const rawTotal = newItems.reduce((s: number, i: DevisItem) => {
+      const rawBase = newItems.reduce((s: number, i: DevisItem) => {
         if (i.isBonus) return s;
         const itemDisc = Number(i.discountPct ?? 0);
         return s + (Number(i.sellPrice ?? i.price ?? 0)) * (1 - itemDisc / 100) * (Number(i.qty) || 1);
       }, 0);
-      newClientPays = Math.round(rawTotal * (1 - globalDisc / 100) * 100) / 100;
+      const afterDisc = Math.round(rawBase * (1 - globalDisc / 100) * 100) / 100;
+      const bonusTotal = newItems.filter((i: DevisItem) => i.isBonus).reduce((s: number, i: DevisItem) => s + Number(i.sellPrice ?? i.price ?? 0) * Number(i.qty || 1), 0);
+      const credit = Number(selected.credit) || 0;
+      const bonusOverflow = Math.max(0, bonusTotal - credit);
+      newClientPays = Math.round((afterDisc + bonusOverflow) * 100) / 100;
       patch.items = newItems;
       patch.client_pays = newClientPays;
-      patch.total_ttc = newClientPays;
+      // total_ttc unchanged: still afterDiscount + bonusTotal (product value, not payment amount)
     }
 
     const res = await fetch(`/api/devis-pro/${selected.id}`, {
@@ -622,7 +629,7 @@ export default function DevisProPage() {
     });
     const json = await res.json();
     if (json.error) { toast.error(json.error); return; }
-    setSelected((prev) => prev ? { ...prev, paiements, paye_total: payeTotal, items: newItems, client_pays: newClientPays, total_ttc: newClientPays } : prev);
+    setSelected((prev) => prev ? { ...prev, paiements, paye_total: payeTotal, items: newItems, client_pays: newClientPays } : prev);
     setDevisList((prev) => prev.map((d) => d.id === selected.id ? { ...d, paiements, paye_total: payeTotal, client_pays: newClientPays } : d));
     toast.success('Paiement supprimé');
   };

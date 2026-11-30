@@ -352,9 +352,9 @@ async function createLivraisonPending(supabase: ReturnType<typeof createAdminCli
   }).select('id').single();
 
   if (delivery?.id) {
-    // Save delivery_id back to devis (ignore if column missing)
-    await supabase.from('devis_pro').update({ delivery_id: delivery.id }).eq('id', devisId).then(() => {});
-    console.log('[devis-pro livraison] created pending delivery', delivery.id, 'for devis', devis.numero);
+    const { error: didErr } = await supabase.from('devis_pro').update({ delivery_id: delivery.id }).eq('id', devisId);
+    if (didErr) console.error('[devis-pro livraison] delivery_id save failed:', didErr.message);
+    else console.log('[devis-pro livraison] created pending delivery', delivery.id, 'for devis', devis.numero);
   }
 }
 
@@ -408,21 +408,32 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (key in body) patch[key] = body[key];
   }
 
-  // Calculate avoir delta before the update (re-credit applied AFTER devis update succeeds)
+  // Compute avoir delta — used for validation AND post-update re-credit
   let toReCredit = 0;
+  let avoirAdded = 0;
   if ('paiements' in body && current?.client_id) {
     const oldPaiements: any[] = Array.isArray(current.paiements) ? current.paiements : [];
     const newPaiements: any[] = Array.isArray(body.paiements) ? body.paiements : [];
     const oldAvoir = oldPaiements.filter((p: any) => p.method === 'avoir').reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
     const newAvoir = newPaiements.filter((p: any) => p.method === 'avoir').reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
     toReCredit = oldAvoir - newAvoir;
+    avoirAdded = newAvoir - oldAvoir;
+
+    // Validate: total avoir in devis must not exceed client's available store_credit
+    if (avoirAdded > 0.005) {
+      const { data: cl } = await supabase.from('clients').select('store_credit').eq('id', current.client_id).maybeSingle();
+      if (cl && newAvoir > Number(cl.store_credit) + 0.01) {
+        return NextResponse.json({ error: `Avoir insuffisant : ${Number(cl.store_credit).toFixed(2)} € disponible, ${newAvoir.toFixed(2)} € demandé.` }, { status: 400 });
+      }
+    }
   }
 
   const { data, error } = await supabase.from('devis_pro').update(patch).eq('id', id).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Re-credit avoir only after devis update confirmed
-  if (toReCredit > 0.005 && current?.client_id) {
+  // Re-credit avoir only after devis update confirmed, and only if NOT already livre
+  // (at livre time, createReceiptFromDevis deducts avoir — re-crediting after would double-credit)
+  if (toReCredit > 0.005 && current?.client_id && current.statut !== 'livre') {
     const { data: cl } = await supabase.from('clients').select('store_credit').eq('id', current.client_id).maybeSingle();
     if (cl) {
       const newCredit = Math.round((Number(cl.store_credit) + toReCredit) * 100) / 100;
