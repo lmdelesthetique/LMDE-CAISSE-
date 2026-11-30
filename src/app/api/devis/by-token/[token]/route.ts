@@ -141,19 +141,23 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const items = body.items;
     patch.items = items;
     const discountPct = Number((devis as any).discount_pct) || 0;
-    const rawTotal = items.reduce((s: number, i: any) => {
-      if (i.isBonus) return s;
-      // Apply item-level discount if present
+
+    const bonusItems = items.filter((i: any) => i.isBonus);
+    const baseItems = items.filter((i: any) => !i.isBonus);
+
+    // Budget Pro tier is based on catalog prices (before discounts) — consistent with ProDevisPanel
+    const baseCatalogTotal = baseItems.reduce((s: number, i: any) => {
+      return s + Number(i.price || 0) * Number(i.qty || 1);
+    }, 0);
+
+    // After-discount base (item discounts + global discount)
+    const rawBase = baseItems.reduce((s: number, i: any) => {
       const itemDiscount = Number(i.discountPct ?? 0);
       return s + (Number(i.price) || 0) * (1 - itemDiscount / 100) * (Number(i.qty) || 1);
     }, 0);
-    const total = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
-    // isBonus items already excluded — do not subtract credit (Budget Pro bonus ≠ monetary avoir)
-    const clientPays = Math.max(0, Math.round(total * 100) / 100);
-    patch.total_ttc = total;
-    patch.client_pays = clientPays;
+    const afterDiscount = Math.round(rawBase * (1 - discountPct / 100) * 100) / 100;
 
-    // Recalculate Budget Pro credit based on new total
+    // Budget Pro credit recalculated from catalog prices
     const TIERS = [
       { min: 150, bonus: 15 }, { min: 200, bonus: 25 }, { min: 300, bonus: 40 },
       { min: 400, bonus: 55 }, { min: 500, bonus: 70 }, { min: 600, bonus: 85 },
@@ -161,7 +165,14 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       { min: 1500, bonus: 225 }, { min: 2000, bonus: 290 }, { min: 2500, bonus: 350 },
     ];
     let newCredit = 0;
-    for (const t of TIERS) { if (total >= t.min) newCredit = t.bonus; }
+    for (const t of TIERS) { if (baseCatalogTotal >= t.min) newCredit = t.bonus; }
+
+    // Bonus items: total value and overflow beyond the credit
+    const bonusTotal = bonusItems.reduce((s: number, i: any) => s + Number(i.price || 0) * Number(i.qty || 1), 0);
+    const bonusOverflow = Math.max(0, bonusTotal - newCredit);
+
+    patch.total_ttc = Math.round((afterDiscount + bonusTotal) * 100) / 100;
+    patch.client_pays = Math.max(0, Math.round((afterDiscount + bonusOverflow) * 100) / 100);
     patch.credit = newCredit;
   }
 
