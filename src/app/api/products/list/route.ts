@@ -33,11 +33,29 @@ export async function GET(req: NextRequest) {
     }
 
     if (supplierId && supplierName) {
-      // Wrap supplierName in double quotes so PostgREST treats commas inside the
-      // name as literals (not condition separators). Without this, supplier names
-      // containing commas (e.g. "PODO DISQUE , LAMPE PRO") break the OR filter.
-      const safeName = supplierName.replace(/"/g, '""');
-      q = (q as any).or(`supplier_id.eq.${supplierId},supplier.ilike."${safeName}"`);
+      // Build flexible OR filter: match by supplier_id FK, or by supplier text field.
+      // Double-quotes around ilike values prevent PostgREST from treating commas inside
+      // the name as OR-condition separators (e.g. "PODO DISQUE , LAMPE PRO").
+      //
+      // We also derive a "keyword" by stripping common supplier prefixes so that products
+      // stored as "LIME A ONGLE" are found even when the supplier record is named
+      // "FOURNISSEUR LIME A ONGLE".
+      const PREFIXES = ['FOURNISSEUR ', 'DISTRIBUTEUR ', 'IMPORTATEUR ', 'GROSSISTE '];
+      let keyword = supplierName.trim();
+      for (const p of PREFIXES) {
+        if (keyword.toUpperCase().startsWith(p)) { keyword = keyword.substring(p.length).trim(); break; }
+      }
+      const safeName    = supplierName.replace(/"/g, '""');
+      const safeKeyword = keyword.replace(/"/g, '""');
+      const orParts = [
+        `supplier_id.eq.${supplierId}`,
+        `supplier.ilike."%${safeName}%"`,
+      ];
+      // Add keyword condition only when it differs from the full name
+      if (safeKeyword.toLowerCase() !== safeName.toLowerCase()) {
+        orParts.push(`supplier.ilike."%${safeKeyword}%"`);
+      }
+      q = (q as any).or(orParts.join(','));
     } else if (supplierId) {
       q = q.eq('supplier_id', supplierId);
     }
