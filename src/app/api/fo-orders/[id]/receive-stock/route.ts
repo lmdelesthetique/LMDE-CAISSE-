@@ -123,7 +123,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     totalReceived += newQtyReceived;
 
     // Update product stock
-    await supabase.from('products').update({ stock: newStock, updated_at: now }).eq('id', productId);
+    const { error: stockUpdateErr } = await supabase
+      .from('products')
+      .update({ stock: newStock, updated_at: now })
+      .eq('id', productId);
+    if (stockUpdateErr) {
+      console.error('[receive-stock] stock update failed:', productId, stockUpdateErr.message);
+      continue;
+    }
 
     // Non-blocking Shopify inventory push (absolute value — most reliable)
     if (shopifyInventoryItemId) {

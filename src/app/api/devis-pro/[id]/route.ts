@@ -133,48 +133,70 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     }
   }
 
-  // Decrement stock for all real products — always, even for 0€ devis (items are physically given)
-  for (const item of items) {
-    const isCustom = String(item.id || '').startsWith('custom-');
-    if (isCustom) continue;
+  // Idempotency: skip stock deduction if already applied for this devis
+  const devisRef = devis.numero || devisId;
+  const { data: alreadyDeducted } = await supabase
+    .from('stock_movements_log')
+    .select('id')
+    .eq('source', 'devis_pro')
+    .eq('reference', devisRef)
+    .limit(1);
 
-    const productId = item.productId ?? item.id;
-    if (!productId) continue;
+  if (!alreadyDeducted?.length) {
+    // Decrement stock for all real products — always, even for 0€ devis (items are physically given)
+    for (const item of items) {
+      const isCustom = String(item.id || '').startsWith('custom-');
+      if (isCustom) continue;
 
-    const qty = Number(item.qty) || 1;
+      const productId = item.productId ?? item.id;
+      if (!productId) continue;
 
-    const { data: product } = await supabase
-      .from('products')
-      .select('id, name, stock')
-      .eq('id', productId)
-      .maybeSingle();
+      const qty = Number(item.qty) || 1;
 
-    if (!product) continue;
-
-    const stockBefore = Number(product.stock) || 0;
-    const stockAfter = Math.max(0, stockBefore - qty);
-
-    await supabase.from('products').update({ stock: stockAfter, updated_at: new Date().toISOString() }).eq('id', productId);
-    if (stockAfter === 0) {
-      await supabase.from('products')
-        .update({ status: 'rupture', product_status: 'rupture' })
+      const { data: product } = await supabase
+        .from('products')
+        .select('id, name, stock')
         .eq('id', productId)
-        .neq('product_status', 'inactive');
-    }
-    await syncColorStocksToTotal(supabase, productId, stockAfter);
+        .maybeSingle();
 
-    await supabase.from('stock_movements_log').insert({
-      product_id: productId,
-      product_name: product.name,
-      movement_type: 'sale',
-      quantity_before: stockBefore,
-      quantity_after: stockAfter,
-      quantity_change: -qty,
-      reason: `Vente devis ${devis.numero || devisId}`,
-      performed_by: 'Devis Pro',
-      source: 'devis_pro',
-      reference: devis.numero || devisId,
-    });
+      if (!product) continue;
+
+      const stockBefore = Number(product.stock) || 0;
+      const stockAfter = Math.max(0, stockBefore - qty);
+
+      const { error: stockErr } = await supabase
+        .from('products')
+        .update({ stock: stockAfter, updated_at: new Date().toISOString() })
+        .eq('id', productId);
+
+      if (stockErr) {
+        console.error(`[devis-pro] stock update failed for ${product.name}:`, stockErr.message);
+        continue;
+      }
+
+      if (stockAfter === 0) {
+        await supabase.from('products')
+          .update({ status: 'rupture', product_status: 'rupture' })
+          .eq('id', productId)
+          .neq('product_status', 'inactive');
+      }
+      await syncColorStocksToTotal(supabase, productId, stockAfter);
+
+      const { error: logErr } = await supabase.from('stock_movements_log').insert({
+        product_id: productId,
+        product_name: product.name,
+        movement_type: 'sale',
+        quantity_before: stockBefore,
+        quantity_after: stockAfter,
+        quantity_change: -qty,
+        reason: `Vente devis ${devisRef}`,
+        performed_by: 'Devis Pro',
+        source: 'devis_pro',
+        reference: devisRef,
+        created_at: new Date().toISOString(),
+      });
+      if (logErr) console.error(`[devis-pro] log insert failed for ${product.name}:`, logErr.message);
+    }
   }
 
   if (devis.client_id) {

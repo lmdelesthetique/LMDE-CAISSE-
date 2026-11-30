@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { adjustInventoryLevel, getInventoryItemId } from '@/lib/services/shopifyService';
+import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -145,21 +146,29 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
         if (prod) {
           const newStock = (prod.stock || 0) + ((li as any).qty || 1);
-          await supabase
+          const { error: stockErr } = await supabase
             .from('products')
             .update({ stock: newStock, updated_at: new Date().toISOString() })
             .eq('id', pid);
-          await supabase.from('stock_movements_log').insert({
-            product_id: pid,
-            product_name: (li as any).productName,
-            movement_type: 'entry',
-            quantity_before: prod.stock || 0,
-            quantity_after: newStock,
-            quantity_change: (li as any).qty || 1,
-            reason: 'Retour client — bon état',
-            performed_by: body.processedBy || 'Admin',
-          });
-          stockUpdated = true;
+          if (stockErr) {
+            console.error('[api/returns] stock update failed:', pid, stockErr.message);
+          } else {
+            await syncColorStocksToTotal(supabase, pid, newStock);
+            const { error: logErr } = await supabase.from('stock_movements_log').insert({
+              product_id: pid,
+              product_name: (li as any).productName,
+              movement_type: 'entry',
+              quantity_before: prod.stock || 0,
+              quantity_after: newStock,
+              quantity_change: (li as any).qty || 1,
+              reason: 'Retour client — bon état',
+              performed_by: body.processedBy || 'Admin',
+              source: 'return',
+              created_at: new Date().toISOString(),
+            });
+            if (logErr) console.error('[api/returns] log insert failed:', logErr.message);
+            stockUpdated = true;
+          }
           getInventoryItemId(pid).then(async (invItemId) => {
             if (invItemId) await adjustInventoryLevel(invItemId, (li as any).qty || 1);
           }).catch(e => console.error('[returns] shopify sync error:', e.message));
