@@ -168,10 +168,11 @@ export async function POST(req: NextRequest) {
             });
             if (logErr) console.error('[api/returns] log insert failed:', logErr.message);
             stockUpdated = true;
+            // Shopify sync only when POS stock was successfully updated
+            getInventoryItemId(pid).then(async (invItemId) => {
+              if (invItemId) await adjustInventoryLevel(invItemId, (li as any).qty || 1);
+            }).catch(e => console.error('[returns] shopify sync error:', e.message));
           }
-          getInventoryItemId(pid).then(async (invItemId) => {
-            if (invItemId) await adjustInventoryLevel(invItemId, (li as any).qty || 1);
-          }).catch(e => console.error('[returns] shopify sync error:', e.message));
         }
       }
     } else if (isLoss || body.productCondition === 'damaged') {

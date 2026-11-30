@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 // POST — record the final balance payment, completes the reservation
 // Body: { amount: number, method: string, cashierName?: string }
@@ -61,9 +62,14 @@ export async function POST(
     if (!prod) return;
     const stockBefore = Number(prod.stock) || 0;
     const stockAfter = Math.max(0, stockBefore - qty);
-    await supabase.from('products')
+    const { error: stockErr } = await supabase.from('products')
       .update({ stock: stockAfter, updated_at: new Date().toISOString() })
       .eq('id', productId);
+    if (stockErr) {
+      console.error('[record-balance] stock update failed:', productId, stockErr.message);
+      throw new Error(stockErr.message);
+    }
+    await syncColorStocksToTotal(supabase, productId, stockAfter);
     if (stockAfter === 0) {
       await supabase.from('products')
         .update({ status: 'rupture', product_status: 'rupture' })
@@ -81,6 +87,7 @@ export async function POST(
       performed_by: cashierName || 'Caisse',
       source: 'reservation',
       reference: reservationRef,
+      created_at: new Date().toISOString(),
     }).then(({ error: le }) => { if (le) console.error('[record-balance] log error:', le.message); });
   };
 

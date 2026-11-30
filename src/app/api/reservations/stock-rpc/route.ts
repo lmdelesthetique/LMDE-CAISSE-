@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 // POST /api/reservations/stock-rpc
 // Deducts or reinstates stock for a reservation item, with full audit logging.
@@ -42,9 +43,16 @@ export async function POST(req: NextRequest) {
     reason = `Réservation annulée — restockage${reservationRef ? ` ${reservationRef}` : ''}`;
   }
 
-  await supabase.from('products')
+  const { error: stockErr } = await supabase.from('products')
     .update({ stock: stockAfter, updated_at: new Date().toISOString() })
     .eq('id', productId);
+
+  if (stockErr) {
+    console.error('[stock-rpc] stock update failed:', productId, stockErr.message);
+    return NextResponse.json({ error: `Erreur mise à jour stock: ${stockErr.message}` }, { status: 500 });
+  }
+
+  await syncColorStocksToTotal(supabase, productId, stockAfter);
 
   if (action === 'deduct' && stockAfter === 0) {
     await supabase.from('products')
@@ -64,6 +72,7 @@ export async function POST(req: NextRequest) {
     performed_by: cashierName || 'Caisse',
     source: 'reservation',
     reference: reservationRef || productId,
+    created_at: new Date().toISOString(),
   }).then(({ error: le }) => { if (le) console.error('[stock-rpc log]', le.message); });
 
   return NextResponse.json({ ok: true, stockBefore, stockAfter });

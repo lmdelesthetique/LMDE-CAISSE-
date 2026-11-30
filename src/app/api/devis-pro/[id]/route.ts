@@ -26,6 +26,12 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     return;
   }
 
+  // Idempotency: if a receipt already exists for this devis, skip entirely
+  if ((devis as any).receipt_id) {
+    console.log('[devis-pro receipt] already processed — receipt_id:', (devis as any).receipt_id);
+    return;
+  }
+
   const items: any[] = Array.isArray(devis.items) ? devis.items : [];
   const paiements: any[] = Array.isArray(devis.paiements) ? devis.paiements : [];
 
