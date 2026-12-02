@@ -10,7 +10,8 @@ type Ctx = { params: Promise<{ token: string }> };
 export async function GET(req: NextRequest, { params }: Ctx) {
   const { token } = await params;
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? '';
-  const category = req.nextUrl.searchParams.get('category')?.trim() ?? '';
+  // Do NOT trim category — the value comes from the DB and must match exactly (trailing spaces included)
+  const category = req.nextUrl.searchParams.get('category') ?? '';
   const supabase = createAdminClient();
 
   // Validate token for category/search-only modes
