@@ -23,12 +23,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
     if (!tokenCheck) return NextResponse.json({ error: 'Devis introuvable' }, { status: 404 });
 
-    // Category products
+    // Category products — show all non-inactive products (no price or stock filter)
     if (category && !q) {
       const { data: products } = await supabase
         .from('products')
         .select('id, name, ref, sell_price_ttc, image_url, stock, category')
-        .gt('sell_price_ttc', 0)
         .neq('product_status', 'inactive')
         .eq('category', category)
         .order('name')
@@ -38,11 +37,10 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
     // Sanitize: escape LIKE wildcards, strip commas (PostgREST .or() uses comma as separator)
     const safeQ = q.replace(/[%_\\]/g, '\\$&').replace(/,/g, ' ');
-    // Search
+    // Search — all non-inactive products
     const { data: products } = await supabase
       .from('products')
       .select('id, name, ref, sell_price_ttc, image_url, stock, category')
-      .gt('sell_price_ttc', 0)
       .neq('product_status', 'inactive')
       .or(`name.ilike.%${safeQ}%,ref.ilike.%${safeQ}%`)
       .order('name')
@@ -66,10 +64,10 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   if (error || !devis) return NextResponse.json({ error: 'Devis introuvable' }, { status: 404 });
 
   // Fetch enough products to build category list (with images) — only active, priced, in-stock
+  // All non-inactive products to build the category list — no price or stock filter
   const { data: catProducts } = await supabase
     .from('products')
     .select('category, image_url')
-    .gt('sell_price_ttc', 0)
     .neq('product_status', 'inactive')
     .not('category', 'is', null)
     .order('category, name')
