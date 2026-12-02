@@ -195,6 +195,8 @@ export default function OrderDetailPage() {
   const [statusComment, setStatusComment] = useState('');
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [targetStatus, setTargetStatus] = useState<FoOrderStatus | null>(null);
+  const [expectedDeliveryInput, setExpectedDeliveryInput] = useState('');
+  const [imgErrors, setImgErrors] = useState<Set<string>>(new Set());
   const [costs, setCosts] = useState({ transport: 0, customs: 0, vat: 0, freight: 0, bank: 0, exchange: 0, local: 0, other: 0 });
   // Which cost lines are included in supplier payment amount
   const [supplierIncludes, setSupplierIncludes] = useState<SupplierPaymentIncludes>({
@@ -757,7 +759,11 @@ export default function OrderDetailPage() {
   const handleStatusChange = async () => {
     if (!targetStatus || !order) return;
     await supplierOrderService.changeStatus(order.id, targetStatus, 'Caisse', statusComment || undefined);
-    if (targetStatus === 'fully_received') {
+    if (targetStatus === 'shipped') {
+      const patch: any = { shippedAt: new Date().toISOString() };
+      if (expectedDeliveryInput) patch.expectedDeliveryAt = expectedDeliveryInput;
+      await supplierOrderService.update(order.id, patch);
+    } else if (targetStatus === 'fully_received') {
       const qtys: Record<string, number> = {};
       (order.lines || []).forEach(l => {
         const remaining = Math.max(0, l.qtyOrdered - (l.qtyReceived ?? 0));
@@ -777,6 +783,7 @@ export default function OrderDetailPage() {
     setShowStatusModal(false);
     setStatusComment('');
     setTargetStatus(null);
+    setExpectedDeliveryInput('');
     load();
   };
 
@@ -2559,13 +2566,14 @@ export default function OrderDetailPage() {
                         <tr key={line.id} className={`hover:bg-muted/20 ${editMode ? 'bg-amber-50/20' : ''}`}>
                           <td className="pl-3 pr-0 py-3">
                             <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center overflow-hidden shrink-0">
-                              {line.productImageUrl ? (
+                              {line.productImageUrl && !imgErrors.has(line.id) ? (
                                 <Image
                                   src={line.productImageUrl}
                                   alt={line.productName}
                                   width={40}
                                   height={40}
                                   className="object-cover w-full h-full"
+                                  onError={() => setImgErrors(prev => new Set([...prev, line.id]))}
                                 />
                               ) : (
                                 <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
@@ -2975,13 +2983,14 @@ export default function OrderDetailPage() {
                           <div key={line.id} className="flex items-center gap-3 py-2 border-b border-border last:border-0">
                             {/* Photo thumbnail */}
                             <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center overflow-hidden shrink-0">
-                              {line.productImageUrl ? (
+                              {line.productImageUrl && !imgErrors.has(line.id) ? (
                                 <Image
                                   src={line.productImageUrl}
                                   alt={line.productName}
                                   width={40}
                                   height={40}
                                   className="object-cover w-full h-full"
+                                  onError={() => setImgErrors(prev => new Set([...prev, line.id]))}
                                 />
                               ) : (
                                 <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
@@ -4438,6 +4447,36 @@ export default function OrderDetailPage() {
                 <option value="cancelled">Annulée</option>
               </select>
             </div>
+            {targetStatus === 'shipped' && (
+              <div className="mb-4 bg-cyan-50 border border-cyan-200 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-lg">🚢</span>
+                  <p className="text-sm font-600 text-cyan-900">Expédition</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-cyan-700 font-500 mb-1">Date d'expédition</label>
+                    <input
+                      type="date"
+                      value={new Date().toISOString().slice(0, 10)}
+                      disabled
+                      className="w-full px-3 py-2 border border-cyan-300 rounded-lg text-sm bg-white/60 text-cyan-800 cursor-not-allowed"
+                    />
+                    <p className="text-[11px] text-cyan-600 mt-1">Automatique — aujourd'hui</p>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-cyan-700 font-500 mb-1">Livraison prévue</label>
+                    <input
+                      type="date"
+                      value={expectedDeliveryInput}
+                      onChange={(e) => setExpectedDeliveryInput(e.target.value)}
+                      className="w-full px-3 py-2 border border-cyan-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-300"
+                    />
+                    <p className="text-[11px] text-cyan-600 mt-1">Optionnel</p>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="mb-5">
               <label className="block text-sm text-muted-foreground mb-2">Commentaire (optionnel)</label>
               <textarea
