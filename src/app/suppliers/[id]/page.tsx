@@ -142,7 +142,11 @@ export default function SupplierDetailPage() {
     setRestockLoading(true);
     try {
       const all = await supplierOrderService.getRestockSuggestions();
-      const filtered = all.filter(s => s.supplierId === supplierId && s.restockStatus !== 'suspended');
+      const filtered = all.filter(s =>
+        s.supplierId === supplierId &&
+        s.restockStatus !== 'suspended' &&
+        (s.currentStock === 0 || s.currentStock < s.minStock)
+      );
       filtered.sort((a, b) => {
         const urgencyA = a.currentStock === 0 ? 0 : a.currentStock < a.minStock ? 1 : 2;
         const urgencyB = b.currentStock === 0 ? 0 : b.currentStock < b.minStock ? 1 : 2;
@@ -217,11 +221,12 @@ export default function SupplierDetailPage() {
     );
   }
 
-  const restockUrgent = restockItems.filter(s => s.currentStock === 0 || s.currentStock < s.minStock);
+  // restockItems already filtered to stock < minStock in loadRestock
+  const restockUrgent = restockItems.filter(s => s.currentStock === 0);
 
   const TABS: { id: Tab; label: string; icon: string; count?: number; urgent?: boolean }[] = [
     { id: 'overview',  label: 'Vue d\'ensemble', icon: 'HomeIcon' },
-    { id: 'restock',   label: 'Réassort',        icon: 'ArrowPathIcon', count: restockUrgent.length || undefined, urgent: restockUrgent.length > 0 },
+    { id: 'restock',   label: 'Réassort',        icon: 'ArrowPathIcon', count: restockItems.length || undefined, urgent: restockUrgent.length > 0 },
     { id: 'products',  label: 'Produits rattachés', icon: 'TagIcon', count: linkedProducts.length || undefined },
     { id: 'orders',    label: 'Commandes',        icon: 'ClipboardDocumentListIcon', count: orders.length },
     { id: 'payments',  label: 'Paiements',        icon: 'BanknotesIcon',             count: payments.length },
