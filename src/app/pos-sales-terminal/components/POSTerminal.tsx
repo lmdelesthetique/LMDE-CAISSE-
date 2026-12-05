@@ -71,6 +71,7 @@ export interface HeldTicket {
   label: string;
   items: CartItem[];
   client?: string;
+  clientData?: POSClient;
   heldAt: string;
 }
 
@@ -1198,9 +1199,10 @@ export default function POSTerminal() {
     if (cart.length === 0) return;
     const ticket: HeldTicket = {
       id: `held-${Date.now()}`,
-      label: `Ticket mis en attente`,
+      label: client ? `Ticket — ${client.name}` : `Ticket mis en attente`,
       items: [...cart],
       client: client?.name,
+      clientData: client ?? undefined,
       heldAt: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
     };
     setHeldTickets((prev) => {
@@ -1219,13 +1221,14 @@ export default function POSTerminal() {
 
   const recallTicket = useCallback((ticket: HeldTicket) => {
     setCart(ticket.items);
+    if (ticket.clientData) setClient(ticket.clientData);
     setHeldTickets((prev) => {
       const next = prev.filter((t) => t.id !== ticket.id);
       try { localStorage.setItem('beautypos_held_tickets', JSON.stringify(next)); } catch { }
       return next;
     });
     setShowHeld(false);
-    toast.info(`Ticket ${ticket.label} récupéré`);
+    toast.info(`Ticket récupéré${ticket.clientData ? ` — ${ticket.clientData.name}` : ''}`);
   }, []);
 
   const clearCart = useCallback(() => {

@@ -1970,11 +1970,19 @@ export default function ClientDetailPanel({
                     </h3>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs font-600 text-muted-foreground block mb-1">Employé(e) qui s&apos;est occupé(e) d&apos;elle</label>
+                        <label className="text-xs font-600 text-muted-foreground block mb-1 flex items-center gap-1">
+                          Employé(e) qui s&apos;est occupé(e) d&apos;elle
+                          {proProfile.employe_referent && <Icon name="LockClosedIcon" size={11} className="text-amber-600" />}
+                        </label>
                         <input type="text" value={proProfile.employe_referent}
-                          onChange={(e) => setProProfile((p) => ({ ...p, employe_referent: e.target.value }))}
+                          onChange={(e) => { if (!proProfile.employe_referent) setProProfile((p) => ({ ...p, employe_referent: e.target.value })); }}
                           placeholder="Ex: Marie, Léa…"
-                          className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                          readOnly={!!proProfile.employe_referent}
+                          title={proProfile.employe_referent ? 'Verrouillé — contactez l\'admin pour modifier' : ''}
+                          className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none ${proProfile.employe_referent ? 'border-amber-300 bg-amber-50 text-amber-900 cursor-not-allowed' : 'border-border focus:ring-2 focus:ring-primary/30'}`} />
+                        {proProfile.employe_referent && (
+                          <p className="text-[11px] text-amber-600 mt-0.5">🔒 Verrouillé une fois défini</p>
+                        )}
                       </div>
                       <div>
                         <label className="text-xs font-600 text-muted-foreground block mb-1">Date du premier contact</label>
