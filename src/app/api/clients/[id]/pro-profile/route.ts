@@ -52,13 +52,33 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     updated_at: new Date().toISOString(),
   };
 
-  const { data, error } = await supabase
+  // Check if a row already exists (avoids upsert unique-constraint dependency)
+  const { data: existing } = await supabase
     .from('client_pro_profiles')
-    .upsert(payload, { onConflict: 'client_id' })
-    .select()
-    .single();
+    .select('id')
+    .eq('client_id', id)
+    .maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  let data: any, error: any;
+  if (existing?.id) {
+    ({ data, error } = await supabase
+      .from('client_pro_profiles')
+      .update({ ...payload })
+      .eq('client_id', id)
+      .select()
+      .single());
+  } else {
+    ({ data, error } = await supabase
+      .from('client_pro_profiles')
+      .insert(payload)
+      .select()
+      .single());
+  }
+
+  if (error) {
+    console.error('[pro-profile PUT]', error.message, { id });
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   return NextResponse.json({ profile: data });
 }
 

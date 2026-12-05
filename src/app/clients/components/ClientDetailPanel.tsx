@@ -454,14 +454,21 @@ export default function ClientDetailPanel({
     autoSaveTimer.current = setTimeout(async () => {
       setAutoSaving(true);
       try {
-        await fetch(`/api/clients/${client.id}/pro-profile`, {
+        const res = await fetch(`/api/clients/${client.id}/pro-profile`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(buildProPayload(proProfile)),
         });
-        setProSaved(true);
-        setTimeout(() => setProSaved(false), 2000);
-      } catch { /* silent */ } finally {
+        if (res.ok) {
+          setProSaved(true);
+          setTimeout(() => setProSaved(false), 2000);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          console.error('[auto-save pro-profile]', err.error ?? res.status);
+        }
+      } catch (e) {
+        console.error('[auto-save pro-profile network]', e);
+      } finally {
         setAutoSaving(false);
       }
     }, 1500);

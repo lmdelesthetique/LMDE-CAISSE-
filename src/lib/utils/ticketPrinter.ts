@@ -243,12 +243,12 @@ ${d.referralCode ? `<p class="tc">${SEP}</p>
 <p class="tc">et gagnez + 300 points a chaque client !</p>` : ''}
 
 <p class="tc">${SEP}</p>
-<p class="tc">*** BOX BEAUTE DU MOIS ***</p>
-<p class="tc" style="font-size:${baseFontSize};font-weight:900">Economise jusqu'a 200€/mois</p>
-<p class="tc" style="font-size:${baseFontSize}">sur tes produits professionnels !</p>
-<img src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=https%3A%2F%2Flmdecaisse.com%2Fbox&color=000000&bgcolor=ffffff&qzone=1" width="110" height="110" alt="QR Box Beaute"/>
-<p class="tc" style="font-size:${baseFontSize};font-weight:900;letter-spacing:1px">lmdecaisse.com/box</p>
-<p class="tc">Scanner pour s'inscrire en 2 min</p>
+<p class="tc">*** REJOINS NOTRE GROUPE WHATSAPP ***</p>
+<p class="tc" style="font-size:${baseFontSize};font-weight:900">Offres exclusives + conseils beaute</p>
+<p class="tc" style="font-size:${baseFontSize}">reserves aux membres du groupe !</p>
+<img src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=https%3A%2F%2Fchat.whatsapp.com%2FJKM5pBTp6C44nsboasdcu4%3Fs%3Dcl%26p%3Di%26iam%3D2&color=000000&bgcolor=ffffff&qzone=1" width="110" height="110" alt="QR Groupe WhatsApp LMDE"/>
+<p class="tc" style="font-size:${baseFontSize};font-weight:900;letter-spacing:1px">Scanner pour rejoindre !</p>
+<p class="tc">Offres exclusives reservees au groupe</p>
 
 ${loyaltyHTML ? `<p>${SEP}</p>
 ${loyaltyHTML}` : ''}
