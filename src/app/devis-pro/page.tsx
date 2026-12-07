@@ -67,6 +67,7 @@ interface DevisPro {
   relance_auto_sent_at?: string | null;
   created_by_employee_id?: string | null;
   created_by?: { id: string; first_name: string; last_name: string; avatar_initials?: string } | null;
+  badge?: string | null;
   client?: {
     id: string;
     firstName: string;
@@ -124,6 +125,12 @@ const PAYMENT_METHODS = [
 ];
 
 const ALMA_FEE_RATE = 0.062;
+
+const BADGES = [
+  { key: 'express', label: 'Commande Express', color: 'text-orange-700', bg: 'bg-orange-100', emoji: '⚡' },
+  { key: 'partenariat', label: 'Partenariat', color: 'text-blue-700', bg: 'bg-blue-100', emoji: '🤝' },
+  { key: 'vip', label: 'VIP', color: 'text-yellow-700', bg: 'bg-yellow-100', emoji: '⭐' },
+];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -244,6 +251,8 @@ export default function DevisProPage() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<DevisPro | null>(null);
   const [showRelancesView, setShowRelancesView] = useState(false);
+  const [badgeFilter, setBadgeFilter] = useState<string | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   // Panel state
   const [stockMap, setStockMap] = useState<Record<string, number>>({});
@@ -410,6 +419,13 @@ export default function DevisProPage() {
     return { pipeline, aValider, aPrepa, prets, reponsesRecues };
   }, [devisList]);
 
+  // Reset banner dismiss when new responses arrive (after a refresh)
+  const prevReponsesRef = React.useRef(0);
+  useEffect(() => {
+    if (stats.reponsesRecues > prevReponsesRef.current) setBannerDismissed(false);
+    prevReponsesRef.current = stats.reponsesRecues;
+  }, [stats.reponsesRecues]);
+
   // ── Top products ────────────────────────────────────────────────────────────
   const topProducts = useMemo(() => {
     const countMap: Record<string, { name: string; imageUrl?: string | null; count: number; qty: number }> = {};
@@ -440,8 +456,11 @@ export default function DevisProPage() {
         d.items.some((i) => i.name.toLowerCase().includes(q))
       );
     }
+    if (badgeFilter) {
+      list = list.filter((d) => d.badge === badgeFilter);
+    }
     return list;
-  }, [devisList, activeTab, search]);
+  }, [devisList, activeTab, search, badgeFilter]);
 
   // ── Tab counts ──────────────────────────────────────────────────────────────
   const tabCounts = useMemo(() => {
@@ -904,6 +923,22 @@ export default function DevisProPage() {
     }
   };
 
+  // ── Set badge on devis ───────────────────────────────────────────────────────
+  const saveBadge = async (badge: string | null) => {
+    if (!selected) return;
+    if (selected.statut === 'annule') return;
+    try {
+      const res = await fetch(`/api/devis-pro/${selected.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ badge }),
+      });
+      const json = await res.json();
+      if (json.error) { toast.error(json.error); return; }
+      setSelected((prev) => prev ? { ...prev, badge } : prev);
+      setDevisList((prev) => prev.map((d) => d.id === selected.id ? { ...d, badge } : d));
+    } catch { toast.error('Erreur réseau'); }
+  };
+
   // ── Migrate ──────────────────────────────────────────────────────────────────
   const runMigration = async () => {
     setMigrating(true);
@@ -1181,7 +1216,7 @@ export default function DevisProPage() {
           </div>
 
           {/* Réponses reçues alert */}
-          {stats.reponsesRecues > 0 && (
+          {stats.reponsesRecues > 0 && !bannerDismissed && (
             <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 mb-3 flex items-center gap-3">
               <span className="text-2xl">📬</span>
               <div>
@@ -1191,6 +1226,9 @@ export default function DevisProPage() {
                 <p className="text-xs text-amber-600">Cliquez sur un devis ✅ ou ✏️ pour confirmer et lancer la préparation.</p>
               </div>
               <button onClick={() => setActiveTab('client_valide')} className="ml-auto text-xs underline text-amber-700 hover:text-amber-900 flex-shrink-0">Voir</button>
+              <button onClick={() => setBannerDismissed(true)} className="p-1 rounded-lg text-amber-400 hover:text-amber-700 hover:bg-amber-100 transition-colors flex-shrink-0" title="Fermer">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
             </div>
           )}
 
@@ -1288,6 +1326,33 @@ export default function DevisProPage() {
             </Link>
           </div>
         </div>
+
+        {/* Badge filter row */}
+        {!showRelancesView && (
+          <div className="shrink-0 bg-white border-b border-border px-4 py-2 flex items-center gap-2">
+            <span className="text-[10px] font-700 uppercase tracking-widest text-muted-foreground shrink-0">Badge :</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => setBadgeFilter(null)}
+                className={`text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${!badgeFilter ? 'bg-gray-200 text-gray-700' : 'text-muted-foreground hover:bg-muted'}`}
+              >
+                Tous
+              </button>
+              {BADGES.map((b) => (
+                <button
+                  key={b.key}
+                  onClick={() => setBadgeFilter(badgeFilter === b.key ? null : b.key)}
+                  className={`text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${badgeFilter === b.key ? `${b.bg} ${b.color}` : 'text-muted-foreground hover:bg-muted'}`}
+                >
+                  {b.emoji} {b.label}
+                </button>
+              ))}
+            </div>
+            {badgeFilter && (
+              <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
+            )}
+          </div>
+        )}
 
         {/* ── Relances Dashboard ─────────────────────────────────────────────── */}
         {showRelancesView && (
@@ -1402,9 +1467,14 @@ export default function DevisProPage() {
                         </p>
                       </div>
                     </div>
-                    <span className={`shrink-0 text-[10px] font-700 px-2 py-1 rounded-full ${badge.bg} ${badge.color}`}>
-                      {badge.label}
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                      {devis.badge && (() => { const b = BADGES.find((x) => x.key === devis.badge); return b ? (
+                        <span className={`shrink-0 text-[10px] font-700 px-2 py-0.5 rounded-full ${b.bg} ${b.color}`}>{b.emoji} {b.label}</span>
+                      ) : null; })()}
+                      <span className={`shrink-0 text-[10px] font-700 px-2 py-1 rounded-full ${badge.bg} ${badge.color}`}>
+                        {badge.label}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -1577,6 +1647,25 @@ export default function DevisProPage() {
                 );
               })}
             </div>
+
+            {/* Badge selector */}
+            {selected.statut !== 'annule' && (
+              <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                <span className="text-[10px] font-700 uppercase tracking-widest text-muted-foreground shrink-0">Badge :</span>
+                {BADGES.map((b) => (
+                  <button
+                    key={b.key}
+                    onClick={() => saveBadge(selected.badge === b.key ? null : b.key)}
+                    className={`text-[10px] font-700 px-2 py-1 rounded-full transition-all ${selected.badge === b.key ? `${b.bg} ${b.color} ring-1 ring-current/30` : 'text-muted-foreground/50 hover:bg-muted'}`}
+                  >
+                    {b.emoji} {b.label}
+                  </button>
+                ))}
+                {selected.badge && (
+                  <button onClick={() => saveBadge(null)} className="text-[10px] text-muted-foreground/60 hover:text-red-500 transition-colors px-1" title="Retirer le badge">✕ Retirer</button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Panel body */}

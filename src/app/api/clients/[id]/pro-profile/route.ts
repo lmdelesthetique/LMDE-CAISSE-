@@ -1,16 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+// Fetches the most recent profile row and cleans up any duplicates for this client.
+// Returns the canonical row id, or null if no row exists.
+async function getCanonicalProfileId(
+  supabase: ReturnType<typeof createAdminClient>,
+  clientId: string,
+): Promise<{ id: string | null; duplicateIds: string[] }> {
+  const { data: rows } = await supabase
+    .from('client_pro_profiles')
+    .select('id')
+    .eq('client_id', clientId)
+    .order('updated_at', { ascending: false });
+
+  if (!rows || rows.length === 0) return { id: null, duplicateIds: [] };
+
+  const canonicalId = rows[0].id;
+  const duplicateIds = rows.slice(1).map((r) => r.id);
+
+  // Auto-clean duplicates silently
+  if (duplicateIds.length > 0) {
+    await supabase.from('client_pro_profiles').delete().in('id', duplicateIds);
+    console.warn(`[pro-profile] cleaned ${duplicateIds.length} duplicate row(s) for client ${clientId}`);
+  }
+
+  return { id: canonicalId, duplicateIds };
+}
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = createAdminClient();
-  const { data, error } = await supabase
+
+  // Fetch all rows ordered by most recent — handles duplicate rows gracefully
+  const { data: rows, error } = await supabase
     .from('client_pro_profiles')
     .select('*')
     .eq('client_id', id)
-    .maybeSingle();
+    .order('updated_at', { ascending: false })
+    .limit(1);
+
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ profile: data ?? null });
+  return NextResponse.json({ profile: rows?.[0] ?? null });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -52,19 +82,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     updated_at: new Date().toISOString(),
   };
 
-  // Check if a row already exists (avoids upsert unique-constraint dependency)
-  const { data: existing } = await supabase
-    .from('client_pro_profiles')
-    .select('id')
-    .eq('client_id', id)
-    .maybeSingle();
+  // Get canonical row, auto-deleting any duplicates
+  const { id: canonicalId } = await getCanonicalProfileId(supabase, id);
 
   let data: any, error: any;
-  if (existing?.id) {
+  if (canonicalId) {
     ({ data, error } = await supabase
       .from('client_pro_profiles')
       .update({ ...payload })
-      .eq('client_id', id)
+      .eq('id', canonicalId)
       .select()
       .single());
   } else {
@@ -83,7 +109,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 // PATCH: partial update — only updates the fields explicitly provided in the body
-// Automatically detects if produits_reassort/devis_history columns exist (migration guard)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let body: any;
@@ -112,28 +137,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     else if (DEVIS_FIELDS[k]) devisPatch[k] = v;
   }
 
-  // Try with devis fields first; fall back to profile-only if columns missing
   const hasDevisFields = Object.keys(devisPatch).length > 0;
   const fullPatch = hasDevisFields ? { ...patch, ...devisPatch } : patch;
 
-  const { data, error } = await supabase
-    .from('client_pro_profiles')
-    .upsert({ client_id: id, ...fullPatch }, { onConflict: 'client_id' })
-    .select()
-    .single();
+  // Get canonical row, auto-deleting any duplicates
+  const { id: canonicalId } = await getCanonicalProfileId(supabase, id);
+
+  let data: any, error: any;
+  if (canonicalId) {
+    ({ data, error } = await supabase
+      .from('client_pro_profiles')
+      .update(hasDevisFields ? fullPatch : patch)
+      .eq('id', canonicalId)
+      .select()
+      .single());
+  } else {
+    ({ data, error } = await supabase
+      .from('client_pro_profiles')
+      .insert({ client_id: id, ...fullPatch })
+      .select()
+      .single());
+  }
 
   if (error) {
-    // If the error is about missing columns (PGRST204), retry without devis fields
+    // If the error is about missing columns (produits_reassort/devis_history), retry without devis fields
     if (hasDevisFields && (error.code === 'PGRST204' || error.message?.includes('produits_reassort') || error.message?.includes('devis_history'))) {
       console.warn('[pro-profile PATCH] devis columns missing — run migration. Saving profile fields only.');
-      const { data: d2, error: e2 } = await supabase
-        .from('client_pro_profiles')
-        .upsert({ client_id: id, ...patch }, { onConflict: 'client_id' })
-        .select()
-        .single();
+      const { data: d2, error: e2 } = canonicalId
+        ? await supabase.from('client_pro_profiles').update(patch).eq('id', canonicalId).select().single()
+        : await supabase.from('client_pro_profiles').insert({ client_id: id, ...patch }).select().single();
       if (e2) return NextResponse.json({ error: e2.message, migrationNeeded: true }, { status: 500 });
       return NextResponse.json({ profile: d2, migrationNeeded: true });
     }
+    console.error('[pro-profile PATCH]', error.message, { id });
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ profile: data });
