@@ -382,6 +382,8 @@ export default function ClientDetailPanel({
   const [proLoaded, setProLoaded] = useState(false);
   const [autoSaving, setAutoSaving] = useState(false);
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tracks the value saved in DB — field locks only once it's persisted, not while typing
+  const [savedEmployeReferent, setSavedEmployeReferent] = useState('');
 
   const buildProPayload = useCallback((p: ProProfile) => ({
     ...p,
@@ -441,6 +443,7 @@ export default function ClientDetailPanel({
             accompagnement: toArr(profile.accompagnement),
             employe_referent: profile.employe_referent ?? '',
           });
+          setSavedEmployeReferent(profile.employe_referent ?? '');
           setDevisHistory(profile.devis_history ?? []);
         }
       })
@@ -462,6 +465,7 @@ export default function ClientDetailPanel({
         if (res.ok) {
           setProSaved(true);
           setTimeout(() => setProSaved(false), 2000);
+          if (proProfile.employe_referent) setSavedEmployeReferent(proProfile.employe_referent);
         } else {
           const err = await res.json().catch(() => ({}));
           console.error('[auto-save pro-profile]', err.error ?? res.status);
@@ -542,6 +546,7 @@ export default function ClientDetailPanel({
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error ?? 'Erreur serveur'); }
       setProSaved(true);
       setTimeout(() => setProSaved(false), 3000);
+      if (proProfile.employe_referent) setSavedEmployeReferent(proProfile.employe_referent);
     } catch (err: any) {
       alert(`Erreur sauvegarde Fiche Pro : ${err.message}`);
     } finally {
@@ -1972,15 +1977,15 @@ export default function ClientDetailPanel({
                       <div>
                         <label className="text-xs font-600 text-muted-foreground block mb-1 flex items-center gap-1">
                           Employé(e) qui s&apos;est occupé(e) d&apos;elle
-                          {proProfile.employe_referent && <Icon name="LockClosedIcon" size={11} className="text-amber-600" />}
+                          {savedEmployeReferent && <Icon name="LockClosedIcon" size={11} className="text-amber-600" />}
                         </label>
                         <input type="text" value={proProfile.employe_referent}
-                          onChange={(e) => { if (!proProfile.employe_referent) setProProfile((p) => ({ ...p, employe_referent: e.target.value })); }}
+                          onChange={(e) => { if (!savedEmployeReferent) setProProfile((p) => ({ ...p, employe_referent: e.target.value })); }}
                           placeholder="Ex: Marie, Léa…"
-                          readOnly={!!proProfile.employe_referent}
-                          title={proProfile.employe_referent ? 'Verrouillé — contactez l\'admin pour modifier' : ''}
-                          className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none ${proProfile.employe_referent ? 'border-amber-300 bg-amber-50 text-amber-900 cursor-not-allowed' : 'border-border focus:ring-2 focus:ring-primary/30'}`} />
-                        {proProfile.employe_referent && (
+                          readOnly={!!savedEmployeReferent}
+                          title={savedEmployeReferent ? 'Verrouillé — contactez l\'admin pour modifier' : ''}
+                          className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none ${savedEmployeReferent ? 'border-amber-300 bg-amber-50 text-amber-900 cursor-not-allowed' : 'border-border focus:ring-2 focus:ring-primary/30'}`} />
+                        {savedEmployeReferent && (
                           <p className="text-[11px] text-amber-600 mt-0.5">🔒 Verrouillé une fois défini</p>
                         )}
                       </div>
