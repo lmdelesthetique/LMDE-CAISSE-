@@ -103,6 +103,40 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   if (error) {
+    // Fallback: new columns missing in DB — retry with only original columns
+    const isSchemaError = error.code === 'PGRST204' || error.message?.includes('column') || error.message?.includes('schema cache');
+    if (isSchemaError) {
+      console.warn('[pro-profile PUT] schema error — retrying with base columns only. Run migration to fix permanently.');
+      const basePayload = {
+        client_id: id,
+        salon_name: body.salon_name ?? null,
+        prestation_types: body.prestation_types ?? [],
+        nb_cabines: body.nb_cabines ?? null,
+        nb_clientes_semaine: body.nb_clientes_semaine ?? null,
+        nb_employes: body.nb_employes ?? null,
+        budget_mensuel: body.budget_mensuel ?? null,
+        fournisseur_principal: body.fournisseur_principal ?? null,
+        frequence_commande: body.frequence_commande ?? null,
+        mode_commande: body.mode_commande ?? null,
+        marques_utilisees: body.marques_utilisees ?? null,
+        produits_consommables: body.produits_consommables ?? null,
+        produits_recherches: body.produits_recherches ?? null,
+        problemes_fournisseurs: body.problemes_fournisseurs ?? null,
+        formule_box_proposee: body.formule_box_proposee ?? null,
+        date_premier_contact: body.date_premier_contact || null,
+        statut_commercial: body.statut_commercial ?? 'prospect',
+        prochain_suivi: body.prochain_suivi || null,
+        updated_at: new Date().toISOString(),
+      };
+      let d2: any, e2: any;
+      if (canonicalId) {
+        ({ data: d2, error: e2 } = await supabase.from('client_pro_profiles').update(basePayload).eq('id', canonicalId).select().single());
+      } else {
+        ({ data: d2, error: e2 } = await supabase.from('client_pro_profiles').insert(basePayload).select().single());
+      }
+      if (e2) { console.error('[pro-profile PUT fallback]', e2.message, { id }); return NextResponse.json({ error: e2.message }, { status: 500 }); }
+      return NextResponse.json({ profile: d2, migrationNeeded: true });
+    }
     console.error('[pro-profile PUT]', error.message, { id });
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
