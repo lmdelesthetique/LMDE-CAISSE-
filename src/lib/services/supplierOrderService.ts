@@ -91,6 +91,8 @@ export interface FoOrder {
   supplierFinalAmount?: number;
   orderGroup?: string;
   transportMethod?: string;
+  caPotentiel: number;
+  beneficeNet: number;
   lines?: FoOrderLine[];
   invoiceUploadToken?: string;
   supplierInvoicePath?: string;
@@ -151,6 +153,10 @@ export interface FoProductCostHistory {
 // ─── Mappers ──────────────────────────────────────────────────────────────────
 
 function mapOrder(row: any): FoOrder {
+  const lines: any[] = row.fo_order_lines ?? [];
+  const caPotentiel = lines.reduce((s, l) => s + (Number(l.sale_price) || 0) * (Number(l.qty_ordered) || 0), 0);
+  const totalRealCost = Number(row.total_real_cost) || 0;
+  const beneficeNet = caPotentiel - totalRealCost;
   return {
     id: row.id,
     supplierId: row.supplier_id,
@@ -193,6 +199,8 @@ function mapOrder(row: any): FoOrder {
     supplierFinalAmount: row.supplier_final_amount ? Number(row.supplier_final_amount) : undefined,
     orderGroup: row.order_group || undefined,
     transportMethod: row.transport_method || undefined,
+    caPotentiel,
+    beneficeNet,
     invoiceUploadToken: row.invoice_upload_token || undefined,
     supplierInvoicePath: row.supplier_invoice_path || undefined,
     supplierInvoiceUrl: row.supplier_invoice_url || undefined,

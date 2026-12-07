@@ -600,6 +600,31 @@ export default function CommandesFournisseursPage() {
                       .toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
                   </p>
                 </div>
+                {(() => {
+                  const ca = filtered.reduce((s, o) => s + (o.caPotentiel || 0), 0);
+                  const depenses = filtered.reduce((s, o) => s + (o.totalRealCost || o.subtotal || 0), 0);
+                  const benefice = ca - depenses;
+                  return ca > 0 ? (
+                    <>
+                      <div className="h-5 w-px bg-violet-200 hidden sm:block" />
+                      <div>
+                        <p className="text-[10px] font-600 text-green-600 uppercase tracking-wide">CA potentiel</p>
+                        <p className="font-700 text-green-700 text-xl leading-tight">
+                          {ca.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-600 uppercase tracking-wide" style={{ color: benefice >= 0 ? '#059669' : '#dc2626' }}>Bénéfice net</p>
+                        <p className="font-700 text-xl leading-tight" style={{ color: benefice >= 0 ? '#059669' : '#dc2626' }}>
+                          {benefice >= 0 ? '+' : ''}{benefice.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
+                        </p>
+                        {depenses > 0 && ca > 0 && (
+                          <p className="text-[10px] text-violet-500">marge {((benefice / ca) * 100).toFixed(1)}%</p>
+                        )}
+                      </div>
+                    </>
+                  ) : null;
+                })()}
               </div>
               <button
                 onClick={() => setGroupFilter('')}

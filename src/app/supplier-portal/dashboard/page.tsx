@@ -341,6 +341,8 @@ export default function SupplierDashboardPage() {
         supplierValidated: false,
         createdAt: order.created_at,
         updatedAt: order.created_at,
+        caPotentiel: 0,
+        beneficeNet: 0,
       };
       const foLines: FoOrderLine[] = lines.map((l) => ({
         id: l.id,
