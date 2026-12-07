@@ -144,6 +144,7 @@ interface ProProfile {
   besoin_principal: string[];
   accompagnement: string[];
   employe_referent: string;
+  badge: string;
 }
 
 const EMPTY_PRO: ProProfile = {
@@ -153,8 +154,14 @@ const EMPTY_PRO: ProProfile = {
   formule_box_proposee: '', date_premier_contact: '', statut_commercial: 'prospect', prochain_suivi: '',
   main_activity: [], work_location: [], activity_level: '', produits_utilises: [],
   fournisseur_actuel: [], budget_tranche: '', frequence_achat: '', besoin_principal: [],
-  accompagnement: [], employe_referent: '',
+  accompagnement: [], employe_referent: '', badge: '',
 };
+
+const CLIENT_BADGES = [
+  { key: 'partenariat', label: 'Partenariat', emoji: '🤝', bg: 'bg-blue-100', color: 'text-blue-700', border: 'border-blue-300' },
+  { key: 'vip', label: 'VIP', emoji: '⭐', bg: 'bg-yellow-100', color: 'text-yellow-700', border: 'border-yellow-300' },
+  { key: 'express', label: 'Commande Express', emoji: '⚡', bg: 'bg-orange-100', color: 'text-orange-700', border: 'border-orange-300' },
+];
 
 const PRO_ACTIVITE_OPTIONS = [
   { value: 'onglerie', label: 'Onglerie' },
@@ -442,6 +449,7 @@ export default function ClientDetailPanel({
             besoin_principal: toArr(profile.besoin_principal),
             accompagnement: toArr(profile.accompagnement),
             employe_referent: profile.employe_referent ?? '',
+            badge: profile.badge ?? '',
           });
           setSavedEmployeReferent(profile.employe_referent ?? '');
           setDevisHistory(profile.devis_history ?? []);
@@ -1973,6 +1981,35 @@ export default function ClientDetailPanel({
                       <Icon name="DocumentTextIcon" size={13} />
                       Proposition MDLE
                     </h3>
+
+                    {/* Badge client — se répercute automatiquement sur les nouveaux devis */}
+                    <div>
+                      <label className="text-xs font-600 text-muted-foreground block mb-2">Type de partenariat (badge devis)</label>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {CLIENT_BADGES.map((b) => (
+                          <button
+                            key={b.key}
+                            type="button"
+                            onClick={() => setProProfile((p) => ({ ...p, badge: p.badge === b.key ? '' : b.key }))}
+                            className={`px-3 py-1.5 rounded-full text-xs font-700 border transition-all ${
+                              proProfile.badge === b.key
+                                ? `${b.bg} ${b.color} ${b.border}`
+                                : 'border-border text-muted-foreground hover:bg-muted'
+                            }`}
+                          >
+                            {b.emoji} {b.label}
+                          </button>
+                        ))}
+                        {proProfile.badge && (
+                          <button type="button" onClick={() => setProProfile((p) => ({ ...p, badge: '' }))}
+                            className="text-xs text-muted-foreground/60 hover:text-red-500 transition-colors px-1">
+                            ✕ Retirer
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-1">Ce badge s&apos;applique automatiquement aux nouveaux devis de cette cliente.</p>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="text-xs font-600 text-muted-foreground block mb-1 flex items-center gap-1">

@@ -52,6 +52,19 @@ export async function POST(req: NextRequest) {
   }
   if (!numero) return NextResponse.json({ error: 'Impossible de générer un numéro unique — réessayez.' }, { status: 500 });
 
+  // Auto-populate badge from client's pro profile
+  let clientBadge: string | null = body.badge ?? null;
+  if (!clientBadge) {
+    const { data: proProfile } = await supabase
+      .from('client_pro_profiles')
+      .select('badge')
+      .eq('client_id', body.client_id)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    clientBadge = proProfile?.badge ?? null;
+  }
+
   const payload = {
     client_id: body.client_id,
     numero,
@@ -73,6 +86,7 @@ export async function POST(req: NextRequest) {
     validated_at: body.validated_at ?? null,
     created_at: body.created_at ?? new Date().toISOString(),
     created_by_employee_id: body.created_by_employee_id ?? null,
+    badge: clientBadge,
   };
 
   const { data, error } = await supabase.from('devis_pro').insert(payload).select().single();
