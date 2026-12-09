@@ -35,7 +35,26 @@ export async function POST(req: NextRequest) {
 
   if (rcErr) return NextResponse.json({ error: rcErr.message }, { status: 500 });
 
-  // Aggregate per product for 7d, 30d, 90d windows
+  // Step 1: Reset ALL active products to 0 so products with no recent sales are correct
+  // Do in batches of 1000 to avoid query limits
+  let resetFrom = 0;
+  const BATCH = 1000;
+  while (true) {
+    const { data: batch } = await supabase
+      .from('products')
+      .select('id')
+      .neq('product_status', 'inactive')
+      .range(resetFrom, resetFrom + BATCH - 1);
+    if (!batch?.length) break;
+    const batchIds = batch.map((r: any) => r.id);
+    await supabase.from('products')
+      .update({ sales_7d: 0, sales_30d: 0, sales_90d: 0 })
+      .in('id', batchIds);
+    if (batch.length < BATCH) break;
+    resetFrom += BATCH;
+  }
+
+  // Step 2: Aggregate real sales per product for 7d, 30d, 90d windows
   const counters: Record<string, { s7: number; s30: number; s90: number }> = {};
 
   // Source 1: receipts (POS + devis-pro) — items JSONB contains { product_id, qty }
@@ -65,6 +84,7 @@ export async function POST(req: NextRequest) {
     if (createdAt >= since7d)  counters[id].s7  += qty;
   }
 
+  // Step 3: Write computed values (only products with sales)
   const productIds = Object.keys(counters);
   let updated = 0;
 
@@ -78,10 +98,11 @@ export async function POST(req: NextRequest) {
     })
   );
 
+  const totalProducts = resetFrom + (resetFrom % BATCH === 0 ? 0 : 0); // approx
   return NextResponse.json({
     success: true,
     updated,
     receipts: receiptRows?.length ?? 0,
-    message: `${updated} produits mis à jour — ventes 7j/30j/90j recalculées depuis ${receiptRows?.length ?? 0} tickets de caisse`,
+    message: `${updated} produits avec ventes mis à jour, tous les autres remis à 0 — depuis ${receiptRows?.length ?? 0} tickets`,
   });
 }

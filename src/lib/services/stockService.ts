@@ -235,23 +235,21 @@ export async function fetchStockProducts(search?: string): Promise<StockProduct[
 
   return filtered.map((r: Record<string, unknown>) => {
     const p = mapProduct(r);
-    const s = salesMap[p.id];
-    if (s) {
-      p.sales7d  = s.s7;
-      p.sales30d = s.s30;
-      p.sales90d = s.s90;
-      // Recompute derived metrics with live sales data
-      p.daysBeforeStockout = computeDaysBeforeStockout(p.stock, s.s7);
-      p.suggestedReorder   = computeSuggestedReorder({
-        stock: p.stock,
-        minStock: p.minStock,
-        sales30d: s.s30,
-        stockTransitContainer: p.stockTransitContainer,
-        stockTransitAvion: p.stockTransitAvion,
-        stockReserved: p.stockReserved,
-        supplierLeadDays: p.supplierLeadDays,
-      });
-    }
+    // Always use live computation — DB values used only as initial placeholder in mapProduct
+    const s = salesMap[p.id] ?? { s7: 0, s30: 0, s90: 0 };
+    p.sales7d  = s.s7;
+    p.sales30d = s.s30;
+    p.sales90d = s.s90;
+    p.daysBeforeStockout = computeDaysBeforeStockout(p.stock, s.s7);
+    p.suggestedReorder   = computeSuggestedReorder({
+      stock: p.stock,
+      minStock: p.minStock,
+      sales30d: s.s30,
+      stockTransitContainer: p.stockTransitContainer,
+      stockTransitAvion: p.stockTransitAvion,
+      stockReserved: p.stockReserved,
+      supplierLeadDays: p.supplierLeadDays,
+    });
     return p;
   });
 }
