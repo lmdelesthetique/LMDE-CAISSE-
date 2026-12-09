@@ -1,15 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { requireAdminSecret } from '@/lib/utils/adminGuard';
+import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-function getSupabase() {
-  return createAdminClient();
-}
-
-export async function POST(req: NextRequest) {
-  const denied = requireAdminSecret(req);
-  if (denied) return denied;
-  const supabase = getSupabase();
+export async function POST() {
+  const supabase = createAdminClient();
   const now = new Date();
   const since7d  = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000).toISOString();
   const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
