@@ -1,6 +1,47 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+const PAGE = 1000;
+
+async function fetchAllReceipts(supabase: ReturnType<typeof createAdminClient>, since90d: string) {
+  const all: any[] = [];
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('receipts')
+      .select('items, created_at')
+      .gte('created_at', since90d)
+      .neq('is_demo', true)
+      .order('created_at', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error || !data?.length) break;
+    all.push(...data);
+    if (data.length < PAGE) break;
+    from += PAGE;
+  }
+  return all;
+}
+
+async function fetchAllMoves(supabase: ReturnType<typeof createAdminClient>, since90d: string) {
+  const all: any[] = [];
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('stock_movements_log')
+      .select('product_id, quantity_change, created_at')
+      .eq('movement_type', 'sale')
+      .not('source', 'in', '(pos_sale,devis_pro)')
+      .gte('created_at', since90d)
+      .order('created_at', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error || !data?.length) break;
+    all.push(...data);
+    if (data.length < PAGE) break;
+    from += PAGE;
+  }
+  return all;
+}
+
 export async function POST() {
   const supabase = createAdminClient();
   const now = new Date();
@@ -8,50 +49,33 @@ export async function POST() {
   const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const since90d = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Fetch all POS+devis receipts + non-POS/non-devis movements in last 90 days
-  const [{ data: receiptRows, error: rcErr }, { data: otherMoves }] = await Promise.all([
-    supabase
-      .from('receipts')
-      .select('items, created_at')
-      .gte('created_at', since90d)
-      .neq('is_demo', true)
-      .limit(200000),
-    // pos_sale and devis_pro are already in receipts — exclude to avoid double counting
-    supabase
-      .from('stock_movements_log')
-      .select('product_id, quantity_change, created_at')
-      .eq('movement_type', 'sale')
-      .not('source', 'in', '(pos_sale,devis_pro)')
-      .gte('created_at', since90d)
-      .limit(100000),
+  // Step 1: Fetch all receipts + movements (paginated — Supabase caps at 1000/request)
+  const [receiptRows, otherMoves] = await Promise.all([
+    fetchAllReceipts(supabase, since90d),
+    fetchAllMoves(supabase, since90d),
   ]);
 
-  if (rcErr) return NextResponse.json({ error: rcErr.message }, { status: 500 });
-
-  // Step 1: Reset ALL active products to 0 so products with no recent sales are correct
-  // Do in batches of 1000 to avoid query limits
+  // Step 2: Reset ALL active products to 0
   let resetFrom = 0;
-  const BATCH = 1000;
   while (true) {
     const { data: batch } = await supabase
       .from('products')
       .select('id')
       .neq('product_status', 'inactive')
-      .range(resetFrom, resetFrom + BATCH - 1);
+      .range(resetFrom, resetFrom + PAGE - 1);
     if (!batch?.length) break;
     const batchIds = batch.map((r: any) => r.id);
     await supabase.from('products')
       .update({ sales_7d: 0, sales_30d: 0, sales_90d: 0 })
       .in('id', batchIds);
-    if (batch.length < BATCH) break;
-    resetFrom += BATCH;
+    if (batch.length < PAGE) break;
+    resetFrom += PAGE;
   }
 
-  // Step 2: Aggregate real sales per product for 7d, 30d, 90d windows
+  // Step 3: Aggregate real sales per product for 7d / 30d / 90d windows
   const counters: Record<string, { s7: number; s30: number; s90: number }> = {};
 
-  // Source 1: receipts (POS + devis-pro) — items JSONB contains { product_id, qty }
-  for (const receipt of receiptRows ?? []) {
+  for (const receipt of receiptRows) {
     const items = Array.isArray(receipt.items) ? receipt.items : [];
     const createdAt = receipt.created_at as string;
     for (const item of items) {
@@ -65,8 +89,7 @@ export async function POST() {
     }
   }
 
-  // Source 2: other movements (Shopify, subscriptions, B2B) not in receipts
-  for (const m of otherMoves ?? []) {
+  for (const m of otherMoves) {
     const id = m.product_id as string;
     if (!id) continue;
     if (!counters[id]) counters[id] = { s7: 0, s30: 0, s90: 0 };
@@ -77,10 +100,9 @@ export async function POST() {
     if (createdAt >= since7d)  counters[id].s7  += qty;
   }
 
-  // Step 3: Write computed values (only products with sales)
+  // Step 4: Write computed values for products with sales
   const productIds = Object.keys(counters);
   let updated = 0;
-
   await Promise.all(
     productIds.map(async id => {
       const { error } = await supabase
@@ -91,11 +113,10 @@ export async function POST() {
     })
   );
 
-  const totalProducts = resetFrom + (resetFrom % BATCH === 0 ? 0 : 0); // approx
   return NextResponse.json({
     success: true,
     updated,
-    receipts: receiptRows?.length ?? 0,
-    message: `${updated} produits avec ventes mis à jour, tous les autres remis à 0 — depuis ${receiptRows?.length ?? 0} tickets`,
+    receipts: receiptRows.length,
+    message: `${updated} produits mis à jour — depuis ${receiptRows.length} tickets (90 jours)`,
   });
 }
