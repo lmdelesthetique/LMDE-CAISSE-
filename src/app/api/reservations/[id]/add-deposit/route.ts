@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 // POST — add a partial deposit (does NOT complete the reservation)
 // Body: { amount: number, method: string, cashierName?: string }
@@ -60,6 +61,7 @@ export async function POST(
   };
 
   const isNowFullyPaid = Math.round((newTotal + balancePaid) * 100) >= Math.round(totalAmount * 100);
+  const wasAlreadyCompleted = existing.reservation_status === 'completed';
 
   const updatePayload: Record<string, any> = {
     deposit_paid: newTotal,
@@ -96,6 +98,78 @@ export async function POST(
   if (error) {
     console.error('[add-deposit]', error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  // Deduct stock when auto-completing (deposits covered full amount) — only if not already completed
+  if (isNowFullyPaid && !wasAlreadyCompleted && Array.isArray(existing.items)) {
+    const reservationRef = existing.reservation_number || id;
+    const deductWithLog = async (productId: string, productName: string, qty: number) => {
+      const { data: prod } = await supabase
+        .from('products')
+        .select('id, name, stock')
+        .eq('id', productId)
+        .maybeSingle();
+      if (!prod) return;
+      const stockBefore = Number(prod.stock) || 0;
+      const stockAfter = Math.max(0, stockBefore - qty);
+      await supabase.from('products')
+        .update({ stock: stockAfter, updated_at: new Date().toISOString() })
+        .eq('id', productId);
+      await syncColorStocksToTotal(supabase, productId, stockAfter);
+      if (stockAfter === 0) {
+        await supabase.from('products')
+          .update({ status: 'rupture', product_status: 'rupture' })
+          .eq('id', productId)
+          .neq('product_status', 'inactive');
+      }
+      await supabase.from('stock_movements_log').insert({
+        product_id: productId,
+        product_name: prod.name || productName,
+        movement_type: 'sale',
+        quantity_before: stockBefore,
+        quantity_after: stockAfter,
+        quantity_change: -qty,
+        reason: `Réservation complétée ${reservationRef}`,
+        performed_by: cashierName || 'Caisse',
+        source: 'reservation',
+        reference: reservationRef,
+        created_at: new Date().toISOString(),
+      }).then(({ error: le }) => { if (le) console.error('[add-deposit] log error:', le.message); });
+    };
+
+    const stockItems = (existing.items as any[])
+      .filter((item: any) => item.productId || item.product_id)
+      .map((item: any) => ({
+        productId: item.productId || item.product_id,
+        name: item.name || '',
+        qty: Number(item.qty || item.quantity) || 1,
+        isKit: Boolean(item.isKit),
+        kitComponents: Array.isArray(item.kitComponents) ? item.kitComponents : [],
+      }));
+
+    for (const item of stockItems) {
+      try {
+        if (item.isKit || item.kitComponents.length > 0) {
+          let components: Array<{ componentId?: string; component_id?: string; quantity: number; name?: string }> = item.kitComponents;
+          if (components.length === 0) {
+            const { data: kitRows } = await supabase
+              .from('product_kits')
+              .select('component_id, quantity')
+              .eq('product_id', item.productId);
+            components = (kitRows ?? []) as any[];
+          }
+          for (const comp of components) {
+            const compId = (comp as any).componentId ?? (comp as any).component_id;
+            const compQty = Number((comp as any).quantity ?? 1) * item.qty;
+            if (compId) await deductWithLog(compId, (comp as any).name || '', compQty);
+          }
+        } else {
+          await deductWithLog(item.productId, item.name, item.qty);
+        }
+      } catch (e: any) {
+        console.error('[add-deposit] stock deduction exception:', e.message);
+      }
+    }
   }
 
   return NextResponse.json(data);
