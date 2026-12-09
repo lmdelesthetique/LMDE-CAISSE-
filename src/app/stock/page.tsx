@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import AppLayout from '@/components/AppLayout';
 import Icon from '@/components/ui/AppIcon';
 import AppImage from '@/components/ui/AppImage';
@@ -699,12 +700,19 @@ export default function StockPage() {
 
   const handleRecalculateSales = async () => {
     setRecalcLoading(true);
+    const toastId = toast.loading('Recalcul des ventes en cours…');
     try {
       const res = await fetch('/api/admin/recalculate-sales', { method: 'POST' });
       const data = await res.json();
-      if (data.success) await loadData();
+      if (data.success) {
+        toast.success(data.message || 'Ventes recalculées', { id: toastId, duration: 6000 });
+        await loadData();
+      } else {
+        toast.error(`Erreur: ${data.error || 'Inconnu'}`, { id: toastId });
+      }
     } catch (e) {
       console.error('recalculate-sales', e);
+      toast.error('Erreur de connexion au serveur', { id: toastId });
     } finally {
       setRecalcLoading(false);
     }
