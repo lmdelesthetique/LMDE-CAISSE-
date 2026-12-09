@@ -134,6 +134,7 @@ function mapProduct(r: Record<string, unknown>): StockProduct {
   const isSuspended = Boolean(r.is_suspended);
   const sales7d = Number(r.sales_7d) || 0;
   const sales30d = Number(r.sales_30d) || 0;
+  const sales90dDb = Number(r.sales_90d) || 0;
   const supplierLeadDays = Number(r.avg_restock_days) || Number(r.supplier_lead_days) || 21;
 
   const productStatus = (r.product_status as string) || 'active';
@@ -168,7 +169,7 @@ function mapProduct(r: Record<string, unknown>): StockProduct {
     minStock,
     sales7d,
     sales30d,
-    sales90d: 0,
+    sales90d: sales90dDb,
     supplierLeadDays,
     isSuspended,
     status: (r.status as string) || 'active',
@@ -220,7 +221,7 @@ export async function fetchStockProducts(search?: string): Promise<StockProduct[
     }
   }
 
-  // Source 2: Shopify movements log (Shopify-originated sales not in receipts)
+  // Source 2: Non-POS/non-devis sale movements (Shopify, subscriptions, B2B) — not in receipts
   for (const m of shopifyMoves ?? []) {
     const id = m.product_id as string;
     if (!id) continue;

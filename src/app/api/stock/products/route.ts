@@ -45,7 +45,8 @@ export async function GET() {
     from += PAGE;
   }
 
-  // Fetch Shopify-originated sales from movements log last 90d
+  // Non-POS/non-devis sale movements (Shopify, subscriptions, B2B)
+  // pos_sale and devis_pro are already counted via receipts above — exclude to avoid double counting
   const movements: any[] = [];
   from = 0;
   while (true) {
@@ -53,6 +54,7 @@ export async function GET() {
       .from('stock_movements_log')
       .select('product_id, quantity_change, created_at')
       .eq('movement_type', 'sale')
+      .not('source', 'in', '(pos_sale,devis_pro)')
       .gte('created_at', since90d)
       .order('created_at', { ascending: true })
       .range(from, from + PAGE - 1);

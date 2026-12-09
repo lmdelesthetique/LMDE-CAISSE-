@@ -15,23 +15,26 @@ export async function POST(req: NextRequest) {
   const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const since90d = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [{ data: receiptRows }, { data: shopifyMoves }] = await Promise.all([
+  const [{ data: receiptRows }, { data: otherMoves }] = await Promise.all([
     supabase
       .from('receipts')
       .select('items, created_at')
       .gte('created_at', since90d)
       .neq('is_demo', true)
       .limit(200000),
+    // Non-POS/non-devis movements only (Shopify, subscriptions, B2B)
+    // pos_sale and devis_pro are already in receipts — exclude to avoid double counting
     supabase
       .from('stock_movements_log')
       .select('product_id, quantity_change, created_at')
       .in('product_id', productIds)
       .eq('movement_type', 'sale')
+      .not('source', 'in', '(pos_sale,devis_pro)')
       .gte('created_at', since90d),
   ]);
 
-  const counters: Record<string, { s7: number; s30: number }> = {};
-  for (const id of productIds) counters[id] = { s7: 0, s30: 0 };
+  const counters: Record<string, { s7: number; s30: number; s90: number }> = {};
+  for (const id of productIds) counters[id] = { s7: 0, s30: 0, s90: 0 };
 
   for (const receipt of receiptRows ?? []) {
     const items = Array.isArray(receipt.items) ? receipt.items : [];
@@ -40,16 +43,18 @@ export async function POST(req: NextRequest) {
       const id = item.product_id as string;
       if (!id || !counters[id] || item.is_free_price) continue;
       const qty = Number(item.qty) || Number(item.quantity) || 0;
+      counters[id].s90 += qty;
       if (createdAt >= since30d) counters[id].s30 += qty;
       if (createdAt >= since7d)  counters[id].s7  += qty;
     }
   }
 
-  for (const m of shopifyMoves ?? []) {
+  for (const m of otherMoves ?? []) {
     const id = m.product_id as string;
     if (!counters[id]) continue;
     const qty = Math.abs(Number(m.quantity_change) || 0);
     const createdAt = m.created_at as string;
+    counters[id].s90 += qty;
     if (createdAt >= since30d) counters[id].s30 += qty;
     if (createdAt >= since7d)  counters[id].s7  += qty;
   }
@@ -57,7 +62,7 @@ export async function POST(req: NextRequest) {
   await Promise.all(
     productIds.map(id =>
       supabase.from('products')
-        .update({ sales_7d: counters[id].s7, sales_30d: counters[id].s30 })
+        .update({ sales_7d: counters[id].s7, sales_30d: counters[id].s30, sales_90d: counters[id].s90 })
         .eq('id', id)
     )
   );

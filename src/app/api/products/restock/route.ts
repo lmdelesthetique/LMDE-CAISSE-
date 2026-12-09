@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
       .from('stock_movements_log')
       .select('product_id, quantity_change, created_at')
       .eq('movement_type', 'sale')
+      .not('source', 'in', '(pos_sale,devis_pro)')
       .gte('created_at', since90d)
       .in('product_id', productIds)
       .limit(100000),
