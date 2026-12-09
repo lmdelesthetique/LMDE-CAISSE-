@@ -1164,6 +1164,22 @@ export default function StockPage() {
               {activeTab === 'dashboard' && (
                 <div className="p-6 space-y-8">
 
+                  {/* Sync ventes banner */}
+                  <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-2xl px-5 py-3">
+                    <div>
+                      <p className="text-sm font-600 text-blue-800">Recalculer les ventes 7j / 30j / 90j</p>
+                      <p className="text-xs text-blue-600">Recompte toutes les ventes réelles depuis les tickets de caisse et devis livrés</p>
+                    </div>
+                    <button
+                      onClick={handleRecalculateSales}
+                      disabled={recalcLoading}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-600 hover:bg-blue-700 disabled:opacity-50 transition-colors shrink-0 ml-4"
+                    >
+                      <Icon name="ChartBarIcon" size={15} className={recalcLoading ? 'animate-pulse' : ''} />
+                      {recalcLoading ? 'Calcul en cours…' : 'Sync ventes'}
+                    </button>
+                  </div>
+
                   {/* AI Stock Analysis */}
                   <section>
                     <div className="bg-gradient-to-r from-violet-50 to-pink-50 border border-violet-100 rounded-2xl p-4">
