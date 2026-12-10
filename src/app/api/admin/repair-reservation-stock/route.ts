@@ -157,8 +157,9 @@ async function deductStockForReservation(
   return { repaired, errors };
 }
 
-// GET — dry run: list reservations that need repair
-export async function GET() {
+// GET — dry run by default; ?run=1 triggers the actual repair (browser-friendly)
+export async function GET(req: NextRequest) {
+  const run = req.nextUrl.searchParams.get('run') === '1';
   const supabase = createAdminClient();
   const [reservations, deductedRefs] = await Promise.all([
     fetchAllCompleted(supabase),
@@ -167,16 +168,38 @@ export async function GET() {
 
   const toRepair = reservations.filter(r => needsRepair(r, deductedRefs));
 
+  if (!run) {
+    return NextResponse.json({
+      total_completed: reservations.length,
+      need_repair: toRepair.length,
+      reservations: toRepair.map(r => ({
+        id: r.id,
+        reservation_number: r.reservation_number,
+        items: (Array.isArray(r.items) ? r.items : [])
+          .filter((i: any) => i.productId || i.product_id)
+          .map((i: any) => ({ name: i.name, qty: i.qty || i.quantity, productId: i.productId || i.product_id })),
+      })),
+    });
+  }
+
+  // ?run=1 — apply the repair
+  let totalRepaired = 0;
+  const allErrors: string[] = [];
+  const repaired: Array<{ reservation_number: string; products_repaired: number }> = [];
+
+  for (const res of toRepair) {
+    const { repaired: count, errors } = await deductStockForReservation(supabase, res);
+    totalRepaired += count;
+    if (errors.length) allErrors.push(...errors.map((e: string) => `[${res.reservation_number}] ${e}`));
+    repaired.push({ reservation_number: res.reservation_number, products_repaired: count });
+  }
+
   return NextResponse.json({
-    total_completed: reservations.length,
-    need_repair: toRepair.length,
-    reservations: toRepair.map(r => ({
-      id: r.id,
-      reservation_number: r.reservation_number,
-      items: (Array.isArray(r.items) ? r.items : [])
-        .filter((i: any) => i.productId || i.product_id)
-        .map((i: any) => ({ name: i.name, qty: i.qty || i.quantity, productId: i.productId || i.product_id })),
-    })),
+    success: true,
+    reservations_repaired: toRepair.length,
+    stock_lines_deducted: totalRepaired,
+    errors: allErrors.length > 0 ? allErrors : undefined,
+    detail: repaired,
   });
 }
 
