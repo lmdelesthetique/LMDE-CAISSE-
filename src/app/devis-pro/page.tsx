@@ -251,6 +251,12 @@ export default function DevisProPage() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<DevisPro | null>(null);
   const [showRelancesView, setShowRelancesView] = useState(false);
+  const [showProductDemand, setShowProductDemand] = useState(false);
+  const [productDemandData, setProductDemandData] = useState<any[]>([]);
+  const [productDemandTotal, setProductDemandTotal] = useState(0);
+  const [productDemandLoading, setProductDemandLoading] = useState(false);
+  const [productDemandScope, setProductDemandScope] = useState<'active' | 'all'>('active');
+  const [productDemandSort, setProductDemandSort] = useState<'devis' | 'qty' | 'stock'>('devis');
   const [badgeFilter, setBadgeFilter] = useState<string | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
@@ -311,6 +317,21 @@ export default function DevisProPage() {
   const [clientSequences, setClientSequences] = useState<any[]>([]);
   const [loadingSeq, setLoadingSeq] = useState(false);
   const [startingSeq, setStartingSeq] = useState<'A' | 'B' | null>(null);
+
+  // ── Fetch product demand ────────────────────────────────────────────────────
+  const fetchProductDemand = useCallback(async (scope: 'active' | 'all') => {
+    setProductDemandLoading(true);
+    try {
+      const res = await fetch(`/api/devis-pro/product-demand?scope=${scope}`);
+      const json = await res.json();
+      setProductDemandData(json.products ?? []);
+      setProductDemandTotal(json.total_devis ?? 0);
+    } catch {
+      toast.error('Erreur de chargement des produits');
+    } finally {
+      setProductDemandLoading(false);
+    }
+  }, []);
 
   // ── Fetch list ──────────────────────────────────────────────────────────────
   const fetchDevis = useCallback(async () => {
@@ -1292,7 +1313,7 @@ export default function DevisProPage() {
         {/* Tabs */}
         <div className="shrink-0 bg-white border-b border-border px-4">
           <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide py-2">
-            {!showRelancesView && STATUTS.map((s) => (
+            {!showRelancesView && !showProductDemand && STATUTS.map((s) => (
               <button
                 key={s.key}
                 onClick={() => setActiveTab(s.key as Statut | 'tous')}
@@ -1309,8 +1330,22 @@ export default function DevisProPage() {
               </button>
             ))}
             <button
-              onClick={() => { setShowRelancesView(!showRelancesView); setSelected(null); }}
+              onClick={() => {
+                const next = !showProductDemand;
+                setShowProductDemand(next);
+                setShowRelancesView(false);
+                setSelected(null);
+                if (next) fetchProductDemand(productDemandScope);
+              }}
               className={`ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-700 whitespace-nowrap transition-colors ${
+                showProductDemand ? 'bg-amber-100 text-amber-700' : 'text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              📦 Produits
+            </button>
+            <button
+              onClick={() => { setShowRelancesView(!showRelancesView); setShowProductDemand(false); setSelected(null); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-700 whitespace-nowrap transition-colors ${
                 showRelancesView ? 'bg-violet-100 text-violet-700' : 'text-muted-foreground hover:bg-muted'
               }`}
             >
@@ -1328,7 +1363,7 @@ export default function DevisProPage() {
         </div>
 
         {/* Badge filter row */}
-        {!showRelancesView && (
+        {!showRelancesView && !showProductDemand && (
           <div className="shrink-0 bg-white border-b border-border px-4 py-2 flex items-center gap-2">
             <span className="text-[10px] font-700 uppercase tracking-widest text-muted-foreground shrink-0">Badge :</span>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1350,6 +1385,128 @@ export default function DevisProPage() {
             </div>
             {badgeFilter && (
               <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
+            )}
+          </div>
+        )}
+
+        {/* ── Product Demand View ────────────────────────────────────────────── */}
+        {showProductDemand && (
+          <div className="flex-1 overflow-y-auto">
+            {/* Header */}
+            <div className="sticky top-0 bg-white border-b border-border px-4 py-3 z-10">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <p className="text-sm font-700 text-foreground">📦 Recensement produits — Devis clients</p>
+                  <p className="text-xs text-muted-foreground">{productDemandData.length} produits · {productDemandTotal} devis analysés</p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Scope toggle */}
+                  <div className="flex items-center bg-muted rounded-lg p-0.5 text-[11px] font-700">
+                    {(['active', 'all'] as const).map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => { setProductDemandScope(s); fetchProductDemand(s); }}
+                        className={`px-3 py-1 rounded-md transition-colors ${productDemandScope === s ? 'bg-white shadow text-foreground' : 'text-muted-foreground'}`}
+                      >
+                        {s === 'active' ? 'Devis actifs' : 'Tous (hors annulé)'}
+                      </button>
+                    ))}
+                  </div>
+                  {/* Sort toggle */}
+                  <div className="flex items-center bg-muted rounded-lg p-0.5 text-[11px] font-700">
+                    {([['devis', 'Nb devis'], ['qty', 'Quantité'], ['stock', 'Stock ↑']] as const).map(([k, l]) => (
+                      <button
+                        key={k}
+                        onClick={() => setProductDemandSort(k as any)}
+                        className={`px-3 py-1 rounded-md transition-colors ${productDemandSort === k ? 'bg-white shadow text-foreground' : 'text-muted-foreground'}`}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => fetchProductDemand(productDemandScope)}
+                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                    title="Rafraîchir"
+                  >
+                    <Icon name="ArrowPathIcon" size={14} className={productDemandLoading ? 'animate-spin' : ''} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Table */}
+            {productDemandLoading ? (
+              <div className="flex items-center justify-center py-20">
+                <Icon name="ArrowPathIcon" size={24} className="animate-spin text-muted-foreground" />
+              </div>
+            ) : productDemandData.length === 0 ? (
+              <div className="text-center py-20 text-muted-foreground text-sm">Aucun produit trouvé</div>
+            ) : (
+              <div className="p-4">
+                <div className="bg-white rounded-xl border border-border overflow-hidden">
+                  {/* Column headers */}
+                  <div className="grid grid-cols-[2fr_1fr_80px_80px_80px_80px] gap-2 px-4 py-2 bg-muted/50 border-b border-border text-[10px] font-800 uppercase tracking-widest text-muted-foreground">
+                    <span>Produit</span>
+                    <span>Réf</span>
+                    <span className="text-center">Devis</span>
+                    <span className="text-center">Qté totale</span>
+                    <span className="text-center">Stock</span>
+                    <span className="text-center">Min</span>
+                  </div>
+                  {[...productDemandData]
+                    .sort((a, b) => {
+                      if (productDemandSort === 'qty') return b.totalQty - a.totalQty;
+                      if (productDemandSort === 'stock') return (a.stock ?? 999) - (b.stock ?? 999);
+                      return b.devisCount - a.devisCount;
+                    })
+                    .map((p, i) => {
+                      const isLowStock = p.stock !== null && p.minStock !== null && p.stock < p.minStock;
+                      const isZeroStock = p.stock === 0;
+                      return (
+                        <div
+                          key={p.productId}
+                          className={`grid grid-cols-[2fr_1fr_80px_80px_80px_80px] gap-2 items-center px-4 py-2.5 border-b border-border last:border-0 hover:bg-muted/30 transition-colors ${isZeroStock ? 'bg-red-50/40' : isLowStock ? 'bg-amber-50/40' : ''}`}
+                        >
+                          {/* Product name + image */}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[10px] text-muted-foreground w-5 shrink-0">{i + 1}</span>
+                            {p.imageUrl ? (
+                              <img src={p.imageUrl} alt="" className="w-8 h-8 rounded-lg object-cover border border-border shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-lg bg-muted border border-border shrink-0 flex items-center justify-center">
+                                <Icon name="CubeIcon" size={12} className="text-muted-foreground" />
+                              </div>
+                            )}
+                            <span className="text-xs font-600 text-foreground truncate">{p.name}</span>
+                          </div>
+                          {/* Ref */}
+                          <span className="text-[11px] text-muted-foreground truncate">{p.ref || '—'}</span>
+                          {/* Devis count */}
+                          <div className="text-center">
+                            <span className="inline-flex items-center justify-center min-w-[28px] h-6 px-2 rounded-full text-[11px] font-800 bg-amber-100 text-amber-700">
+                              {p.devisCount}
+                            </span>
+                          </div>
+                          {/* Total qty */}
+                          <div className="text-center">
+                            <span className="text-xs font-700 text-foreground">{p.totalQty}</span>
+                          </div>
+                          {/* Stock */}
+                          <div className="text-center">
+                            <span className={`text-xs font-700 ${isZeroStock ? 'text-red-600' : isLowStock ? 'text-amber-600' : 'text-emerald-600'}`}>
+                              {p.stock ?? '—'}
+                            </span>
+                          </div>
+                          {/* Min stock */}
+                          <div className="text-center">
+                            <span className="text-xs text-muted-foreground">{p.minStock ?? '—'}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -1417,7 +1574,7 @@ export default function DevisProPage() {
         )}
 
         {/* List */}
-        {!showRelancesView && <div className="flex-1 overflow-y-auto p-4 space-y-2">
+        {!showRelancesView && !showProductDemand && <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {loading ? (
             <div className="flex items-center justify-center py-16">
               <Icon name="ArrowPathIcon" size={24} className="animate-spin text-muted-foreground" />
