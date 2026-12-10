@@ -474,15 +474,6 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     );
   }
 
-  // Deduct stock when items are prepared (pret) — idempotent, safe to call before livre
-  if (!wasAlreadyPret && becomesPret) {
-    try {
-      await deductStockForDevis(supabase, id);
-    } catch (e) {
-      console.error('[devis-pro] pre-deduct stock on pret error:', e);
-    }
-  }
-
   // Restore stock if devis is cancelled after preparation (pret/livre guards prevent livre cancellation)
   const becomesAnnule = body.statut === 'annule';
   const wasAlreadyAnnule = current?.statut === 'annule';
