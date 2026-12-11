@@ -164,6 +164,196 @@ function ProMultiChipWithCustom({ options, selected, onChange, placeholder }: {
   );
 }
 
+// ── Shared form content ───────────────────────────────────────────────────────
+function FicheProFormContent({ profile, setProfile }: { profile: ProProfile; setProfile: React.Dispatch<React.SetStateAction<ProProfile>> }) {
+  return (
+    <>
+      {/* Section 1 — Profil salon */}
+      <div className="border border-indigo-100 rounded-xl p-4 bg-indigo-50/30 space-y-4">
+        <h3 className="text-xs font-700 uppercase tracking-wide text-indigo-600">🏪 Profil du salon</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Nom du salon / activité</label>
+            <input type="text" value={profile.salon_name} onChange={e => setProfile(p => ({ ...p, salon_name: e.target.value }))}
+              placeholder="Ex: Chez Marie Beauty"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div className="col-span-2">
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Statut professionnel</label>
+            <select value={profile.statut_commercial} onChange={e => setProfile(p => ({ ...p, statut_commercial: e.target.value }))}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
+              {PRO_STATUT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Activité principale <span className="text-indigo-400 normal-case font-400">(plusieurs possibles)</span></label>
+          <ProMultiChipWithCustom options={PRO_ACTIVITE_OPTIONS} selected={profile.main_activity}
+            onChange={v => setProfile(p => ({ ...p, main_activity: v }))} placeholder="Ex: Microblading… (Entrée)" />
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Travaille à</label>
+          <ProMultiChip options={PRO_TRAVAILLE_OPTIONS} selected={profile.work_location}
+            onChange={v => setProfile(p => ({ ...p, work_location: v }))} />
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-1">Niveau d'activité</label>
+          <select value={profile.activity_level} onChange={e => setProfile(p => ({ ...p, activity_level: e.target.value }))}
+            className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
+            <option value="">— Choisir —</option>
+            {PRO_NIVEAU_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { key: 'nb_cabines', label: 'Cabines / postes', placeholder: '3' },
+            { key: 'nb_clientes_semaine', label: 'Clientes/semaine', placeholder: '25' },
+            { key: 'nb_employes', label: 'Employées', placeholder: '2' },
+          ].map(({ key, label, placeholder }) => (
+            <div key={key}>
+              <label className="text-xs font-600 text-muted-foreground block mb-1">{label}</label>
+              <input type="number" min="0" value={(profile as any)[key]}
+                onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))}
+                placeholder={placeholder}
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Section 2 — Budget & habitudes */}
+      <div className="border border-emerald-100 rounded-xl p-4 bg-emerald-50/30 space-y-4">
+        <h3 className="text-xs font-700 uppercase tracking-wide text-emerald-600">💰 Budget & habitudes d'achat</h3>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Fournisseur actuel</label>
+          <ProMultiChip options={PRO_FOURNISSEUR_OPTIONS} selected={profile.fournisseur_actuel}
+            onChange={v => setProfile(p => ({ ...p, fournisseur_actuel: v }))} />
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-1">Budget mensuel estimé (€)</label>
+          <input type="number" min="0" value={profile.budget_mensuel}
+            onChange={e => setProfile(p => ({ ...p, budget_mensuel: e.target.value }))}
+            placeholder="500"
+            className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-1">Fréquence de commande</label>
+          <select value={profile.frequence_commande} onChange={e => setProfile(p => ({ ...p, frequence_commande: e.target.value }))}
+            className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
+            <option value="">Sélectionner…</option>
+            <option value="hebdo">Hebdomadaire</option>
+            <option value="bi_mensuel">Bi-mensuel</option>
+            <option value="mensuel">Mensuel</option>
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Fournisseur principal (texte)</label>
+            <input type="text" value={profile.fournisseur_principal}
+              onChange={e => setProfile(p => ({ ...p, fournisseur_principal: e.target.value }))}
+              placeholder="Ex: OPI, Manucurist…"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div>
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Mode de commande préféré</label>
+            <select value={profile.mode_commande} onChange={e => setProfile(p => ({ ...p, mode_commande: e.target.value }))}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
+              <option value="">Sélectionner…</option>
+              <option value="boutique">En boutique</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="en_ligne">En ligne</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Besoin principal</label>
+          <ProMultiChip options={PRO_BESOIN_OPTIONS} selected={profile.besoin_principal}
+            onChange={v => setProfile(p => ({ ...p, besoin_principal: v }))} />
+        </div>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Qu'est-ce qui te fait te sentir accompagné(e) ?</label>
+          <ProMultiChip options={PRO_ACCOMPAGNEMENT_OPTIONS} selected={profile.accompagnement}
+            onChange={v => setProfile(p => ({ ...p, accompagnement: v }))} />
+        </div>
+      </div>
+
+      {/* Section 3 — Produits */}
+      <div className="border border-rose-100 rounded-xl p-4 bg-rose-50/30 space-y-4">
+        <h3 className="text-xs font-700 uppercase tracking-wide text-rose-600">✨ Produits utilisés</h3>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Produits utilisés</label>
+          <ProMultiChip options={PRO_PRODUITS_OPTIONS} selected={profile.produits_utilises}
+            onChange={v => setProfile(p => ({ ...p, produits_utilises: v }))} />
+        </div>
+        {[
+          { key: 'marques_utilisees', label: 'Marques utilisées actuellement', placeholder: 'Ex: OPI, CND, Manucurist…' },
+          { key: 'produits_consommables', label: 'Produits consommables récurrents', placeholder: 'Ex: gels couleur x10/mois…' },
+          { key: 'produits_recherches', label: 'Produits recherchés / introuvables', placeholder: 'Ex: durcisseur UV professionnel…' },
+          { key: 'problemes_fournisseurs', label: 'Problèmes avec les fournisseurs actuels', placeholder: 'Ex: délais trop longs, prix élevés…' },
+        ].map(({ key, label, placeholder }) => (
+          <div key={key}>
+            <label className="text-xs font-600 text-muted-foreground block mb-1">{label}</label>
+            <textarea rows={2} value={(profile as any)[key]}
+              onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))}
+              placeholder={placeholder}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
+          </div>
+        ))}
+      </div>
+
+      {/* Section 4 — Proposition MDLE */}
+      <div className="border border-violet-100 rounded-xl p-4 bg-violet-50/30 space-y-4">
+        <h3 className="text-xs font-700 uppercase tracking-wide text-violet-600">📋 Proposition MDLE</h3>
+        <div>
+          <label className="text-xs font-600 text-muted-foreground block mb-2">Type de partenariat (badge devis)</label>
+          <div className="flex items-center gap-2 flex-wrap">
+            {CLIENT_BADGES.map(b => (
+              <button key={b.key} type="button"
+                onClick={() => setProfile(p => ({ ...p, badge: p.badge === b.key ? '' : b.key }))}
+                className={`px-3 py-1.5 rounded-full text-xs font-700 border transition-all ${profile.badge === b.key ? `${b.bg} ${b.color} ${b.border}` : 'border-border text-muted-foreground hover:bg-muted'}`}>
+                {b.emoji} {b.label}
+              </button>
+            ))}
+            {profile.badge && (
+              <button type="button" onClick={() => setProfile(p => ({ ...p, badge: '' }))}
+                className="text-xs text-muted-foreground/60 hover:text-red-500 px-1">✕ Retirer</button>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">Ce badge s'applique automatiquement aux nouveaux devis.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Employé(e) référent(e)</label>
+            <input type="text" value={profile.employe_referent}
+              onChange={e => setProfile(p => ({ ...p, employe_referent: e.target.value }))}
+              placeholder="Ex: Marie, Léa…"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div>
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Date du premier contact</label>
+            <input type="date" value={profile.date_premier_contact}
+              onChange={e => setProfile(p => ({ ...p, date_premier_contact: e.target.value }))}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div className="col-span-2">
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Prochain suivi prévu</label>
+            <input type="date" value={profile.prochain_suivi}
+              onChange={e => setProfile(p => ({ ...p, prochain_suivi: e.target.value }))}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <div className="col-span-2">
+            <label className="text-xs font-600 text-muted-foreground block mb-1">Note pro</label>
+            <textarea rows={2} value={profile.note_pro}
+              onChange={e => setProfile(p => ({ ...p, note_pro: e.target.value }))}
+              placeholder="Infos complémentaires…"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 // ── Main modal ────────────────────────────────────────────────────────────────
 interface Client { id: string; firstName: string; lastName: string; first_name?: string; last_name?: string; }
 
@@ -171,9 +361,11 @@ interface FicheProModalProps {
   open: boolean;
   onClose: () => void;
   initialClient?: Client | null;
+  embedded?: boolean; // renders form inline without overlay
+  onSaved?: () => void;
 }
 
-export default function FicheProModal({ open, onClose, initialClient }: FicheProModalProps) {
+export default function FicheProModal({ open, onClose, initialClient, embedded, onSaved }: FicheProModalProps) {
   const [step, setStep] = useState<'picker' | 'form'>(initialClient ? 'form' : 'picker');
   const [client, setClient] = useState<Client | null>(initialClient ?? null);
   const [search, setSearch] = useState('');
@@ -301,14 +493,36 @@ export default function FicheProModal({ open, onClose, initialClient }: FichePro
       if (data.error) { toast.error(data.error); return; }
       setSaved(true);
       toast.success('Fiche Pro enregistrée ✓');
+      onSaved?.();
       setTimeout(() => setSaved(false), 3000);
     } catch { toast.error('Erreur sauvegarde'); }
     finally { setSaving(false); }
   };
 
-  if (!open) return null;
+  if (!open && !embedded) return null;
 
   const clientName = client ? `${client.firstName || client.first_name} ${client.lastName || client.last_name}`.trim() : '';
+
+  // Embedded mode: render form inline without overlay (used in new devis tab)
+  if (embedded && client) {
+    return (
+      <div className="flex flex-col h-full">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Chargement…</div>
+          ) : <FicheProFormContent profile={profile} setProfile={setProfile} />}
+        </div>
+        {!loading && (
+          <div className="shrink-0 px-5 py-4 border-t border-border bg-white flex items-center gap-3">
+            <button onClick={handleSave} disabled={saving}
+              className="flex-1 py-2.5 bg-pink-500 text-white rounded-xl text-sm font-700 hover:bg-pink-600 disabled:opacity-50 transition-colors">
+              {saving ? 'Enregistrement...' : saved ? '✓ Enregistrée !' : '✅ Enregistrer et aller au devis'}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-stretch">
@@ -375,190 +589,7 @@ export default function FicheProModal({ open, onClose, initialClient }: FichePro
             {loading ? (
               <div className="flex items-center justify-center py-20 text-muted-foreground">Chargement…</div>
             ) : (
-              <>
-                {/* Section 1 — Profil salon */}
-                <div className="border border-indigo-100 rounded-xl p-4 bg-indigo-50/30 space-y-4">
-                  <h3 className="text-xs font-700 uppercase tracking-wide text-indigo-600">🏪 Profil du salon</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2">
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Nom du salon / activité</label>
-                      <input type="text" value={profile.salon_name} onChange={e => setProfile(p => ({ ...p, salon_name: e.target.value }))}
-                        placeholder="Ex: Chez Marie Beauty"
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                    </div>
-                    <div className="col-span-2">
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Statut professionnel</label>
-                      <select value={profile.statut_commercial} onChange={e => setProfile(p => ({ ...p, statut_commercial: e.target.value }))}
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
-                        {PRO_STATUT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Activité principale <span className="text-indigo-400 normal-case font-400">(plusieurs possibles)</span></label>
-                    <ProMultiChipWithCustom options={PRO_ACTIVITE_OPTIONS} selected={profile.main_activity}
-                      onChange={v => setProfile(p => ({ ...p, main_activity: v }))} placeholder="Ex: Microblading… (Entrée)" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Travaille à</label>
-                    <ProMultiChip options={PRO_TRAVAILLE_OPTIONS} selected={profile.work_location}
-                      onChange={v => setProfile(p => ({ ...p, work_location: v }))} />
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-1">Niveau d'activité</label>
-                    <select value={profile.activity_level} onChange={e => setProfile(p => ({ ...p, activity_level: e.target.value }))}
-                      className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
-                      <option value="">— Choisir —</option>
-                      {PRO_NIVEAU_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[
-                      { key: 'nb_cabines', label: 'Cabines / postes', placeholder: '3' },
-                      { key: 'nb_clientes_semaine', label: 'Clientes/semaine', placeholder: '25' },
-                      { key: 'nb_employes', label: 'Employées', placeholder: '2' },
-                    ].map(({ key, label, placeholder }) => (
-                      <div key={key}>
-                        <label className="text-xs font-600 text-muted-foreground block mb-1">{label}</label>
-                        <input type="number" min="0" value={(profile as any)[key]}
-                          onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))}
-                          placeholder={placeholder}
-                          className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Section 2 — Budget & habitudes */}
-                <div className="border border-emerald-100 rounded-xl p-4 bg-emerald-50/30 space-y-4">
-                  <h3 className="text-xs font-700 uppercase tracking-wide text-emerald-600">💰 Budget & habitudes d'achat</h3>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Fournisseur actuel</label>
-                    <ProMultiChip options={PRO_FOURNISSEUR_OPTIONS} selected={profile.fournisseur_actuel}
-                      onChange={v => setProfile(p => ({ ...p, fournisseur_actuel: v }))} />
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-1">Budget mensuel estimé (€)</label>
-                    <input type="number" min="0" value={profile.budget_mensuel}
-                      onChange={e => setProfile(p => ({ ...p, budget_mensuel: e.target.value }))}
-                      placeholder="500"
-                      className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-1">Fréquence de commande</label>
-                    <select value={profile.frequence_commande} onChange={e => setProfile(p => ({ ...p, frequence_commande: e.target.value }))}
-                      className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
-                      <option value="">Sélectionner…</option>
-                      <option value="hebdo">Hebdomadaire</option>
-                      <option value="bi_mensuel">Bi-mensuel</option>
-                      <option value="mensuel">Mensuel</option>
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Fournisseur principal (texte)</label>
-                      <input type="text" value={profile.fournisseur_principal}
-                        onChange={e => setProfile(p => ({ ...p, fournisseur_principal: e.target.value }))}
-                        placeholder="Ex: OPI, Manucurist…"
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                    </div>
-                    <div>
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Mode de commande préféré</label>
-                      <select value={profile.mode_commande} onChange={e => setProfile(p => ({ ...p, mode_commande: e.target.value }))}
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
-                        <option value="">Sélectionner…</option>
-                        <option value="boutique">En boutique</option>
-                        <option value="whatsapp">WhatsApp</option>
-                        <option value="en_ligne">En ligne</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Besoin principal</label>
-                    <ProMultiChip options={PRO_BESOIN_OPTIONS} selected={profile.besoin_principal}
-                      onChange={v => setProfile(p => ({ ...p, besoin_principal: v }))} />
-                  </div>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Qu'est-ce qui te fait te sentir accompagné(e) ?</label>
-                    <ProMultiChip options={PRO_ACCOMPAGNEMENT_OPTIONS} selected={profile.accompagnement}
-                      onChange={v => setProfile(p => ({ ...p, accompagnement: v }))} />
-                  </div>
-                </div>
-
-                {/* Section 3 — Produits */}
-                <div className="border border-rose-100 rounded-xl p-4 bg-rose-50/30 space-y-4">
-                  <h3 className="text-xs font-700 uppercase tracking-wide text-rose-600">✨ Produits utilisés</h3>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Produits utilisés</label>
-                    <ProMultiChip options={PRO_PRODUITS_OPTIONS} selected={profile.produits_utilises}
-                      onChange={v => setProfile(p => ({ ...p, produits_utilises: v }))} />
-                  </div>
-                  {[
-                    { key: 'marques_utilisees', label: 'Marques utilisées actuellement', placeholder: 'Ex: OPI, CND, Manucurist…' },
-                    { key: 'produits_consommables', label: 'Produits consommables récurrents', placeholder: 'Ex: gels couleur x10/mois…' },
-                    { key: 'produits_recherches', label: 'Produits recherchés / introuvables', placeholder: 'Ex: durcisseur UV professionnel…' },
-                    { key: 'problemes_fournisseurs', label: 'Problèmes avec les fournisseurs actuels', placeholder: 'Ex: délais trop longs, prix élevés…' },
-                  ].map(({ key, label, placeholder }) => (
-                    <div key={key}>
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">{label}</label>
-                      <textarea rows={2} value={(profile as any)[key]}
-                        onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))}
-                        placeholder={placeholder}
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
-                    </div>
-                  ))}
-                </div>
-
-                {/* Section 4 — Proposition MDLE */}
-                <div className="border border-violet-100 rounded-xl p-4 bg-violet-50/30 space-y-4">
-                  <h3 className="text-xs font-700 uppercase tracking-wide text-violet-600">📋 Proposition MDLE</h3>
-                  <div>
-                    <label className="text-xs font-600 text-muted-foreground block mb-2">Type de partenariat (badge devis)</label>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {CLIENT_BADGES.map(b => (
-                        <button key={b.key} type="button"
-                          onClick={() => setProfile(p => ({ ...p, badge: p.badge === b.key ? '' : b.key }))}
-                          className={`px-3 py-1.5 rounded-full text-xs font-700 border transition-all ${profile.badge === b.key ? `${b.bg} ${b.color} ${b.border}` : 'border-border text-muted-foreground hover:bg-muted'}`}>
-                          {b.emoji} {b.label}
-                        </button>
-                      ))}
-                      {profile.badge && (
-                        <button type="button" onClick={() => setProfile(p => ({ ...p, badge: '' }))}
-                          className="text-xs text-muted-foreground/60 hover:text-red-500 px-1">✕ Retirer</button>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground mt-1">Ce badge s'applique automatiquement aux nouveaux devis.</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Employé(e) référent(e)</label>
-                      <input type="text" value={profile.employe_referent}
-                        onChange={e => setProfile(p => ({ ...p, employe_referent: e.target.value }))}
-                        placeholder="Ex: Marie, Léa…"
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                    </div>
-                    <div>
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Date du premier contact</label>
-                      <input type="date" value={profile.date_premier_contact}
-                        onChange={e => setProfile(p => ({ ...p, date_premier_contact: e.target.value }))}
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                    </div>
-                    <div className="col-span-2">
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Prochain suivi prévu</label>
-                      <input type="date" value={profile.prochain_suivi}
-                        onChange={e => setProfile(p => ({ ...p, prochain_suivi: e.target.value }))}
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
-                    </div>
-                    <div className="col-span-2">
-                      <label className="text-xs font-600 text-muted-foreground block mb-1">Note pro</label>
-                      <textarea rows={2} value={profile.note_pro}
-                        onChange={e => setProfile(p => ({ ...p, note_pro: e.target.value }))}
-                        placeholder="Infos complémentaires…"
-                        className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
-                    </div>
-                  </div>
-                </div>
-              </>
+              <FicheProFormContent profile={profile} setProfile={setProfile} />
             )}
           </div>
 

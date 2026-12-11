@@ -2895,109 +2895,13 @@ export default function DevisProPage() {
                     }}
                   />
                 ) : (
-                  /* Fiche Pro form */
-                  <div className="p-5 space-y-5 max-w-lg mx-auto">
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground">Nom du salon</label>
-                      <input
-                        type="text" value={ficheProData?.salon_name ?? ''}
-                        onChange={(e) => setFicheProData((p: any) => ({ ...p, salon_name: e.target.value }))}
-                        placeholder="Ex: Institut Beauté Paris"
-                        className="mt-1 w-full px-3 py-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-200"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground">Statut commercial</label>
-                      <select
-                        value={ficheProData?.statut_commercial ?? 'prospect'}
-                        onChange={(e) => setFicheProData((p: any) => ({ ...p, statut_commercial: e.target.value }))}
-                        className="mt-1 w-full px-3 py-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-200 bg-white"
-                      >
-                        {[['prospect','Prospect'],['a_relancer','À relancer'],['cliente_test','Cliente test'],['cliente_active','Cliente active'],['cliente_recurrente','Cliente récurrente'],['cliente_vip','Cliente VIP'],['devis_envoye','Devis envoyé']].map(([v,l]) => (
-                          <option key={v} value={v}>{l}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground mb-2 block">Besoin principal</label>
-                      <div className="flex flex-wrap gap-2">
-                        {[['prix','Prix'],['disponibilite','Disponibilité'],['livraison','Livraison rapide'],['qualite','Qualité'],['choix','Choix'],['conseil','Conseil']].map(([v,l]) => {
-                          const sel = (ficheProData?.besoin_principal ?? []).includes(v);
-                          return (
-                            <button key={v} onClick={() => setFicheProData((p: any) => ({ ...p, besoin_principal: sel ? (p.besoin_principal ?? []).filter((x: string) => x !== v) : [...(p.besoin_principal ?? []), v] }))}
-                              className={`px-3 py-1.5 rounded-full text-xs font-700 transition-colors ${sel ? 'bg-pink-500 text-white' : 'bg-muted text-muted-foreground hover:bg-pink-50 hover:text-pink-600'}`}>
-                              {l}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground mb-2 block">Qu'est-ce qui la fait se sentir accompagnée ?</label>
-                      <div className="flex flex-wrap gap-2">
-                        {[['conseils_vocaux','Conseils vocaux'],['cadeau','Cadeau'],['reconnaissance','Reconnaissance'],['petit_mot','Petit mot'],['reduction','Réduction']].map(([v,l]) => {
-                          const sel = (ficheProData?.accompagnement ?? []).includes(v);
-                          return (
-                            <button key={v} onClick={() => setFicheProData((p: any) => ({ ...p, accompagnement: sel ? (p.accompagnement ?? []).filter((x: string) => x !== v) : [...(p.accompagnement ?? []), v] }))}
-                              className={`px-3 py-1.5 rounded-full text-xs font-700 transition-colors ${sel ? 'bg-amber-500 text-white' : 'bg-muted text-muted-foreground hover:bg-amber-50 hover:text-amber-600'}`}>
-                              {l}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground">Employée qui s'est occupée d'elle</label>
-                      <input
-                        type="text" value={ficheProData?.employe_referent ?? ''}
-                        onChange={(e) => setFicheProData((p: any) => ({ ...p, employe_referent: e.target.value }))}
-                        placeholder="Prénom de l'employée"
-                        className="mt-1 w-full px-3 py-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-200"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-700 uppercase tracking-widest text-muted-foreground">Note interne</label>
-                      <textarea
-                        value={ficheProData?.note_pro ?? ''}
-                        onChange={(e) => setFicheProData((p: any) => ({ ...p, note_pro: e.target.value }))}
-                        placeholder="Observations, habitudes, points importants..."
-                        rows={3}
-                        className="mt-1 w-full px-3 py-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-200 resize-none"
-                      />
-                    </div>
-                    <div className="flex gap-3 pt-2">
-                      <button
-                        onClick={async () => {
-                          setFicheProSaving(true);
-                          try {
-                            await fetch(`/api/clients/${newDevisClient.id}/pro-profile`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                salon_name: ficheProData?.salon_name,
-                                statut_commercial: ficheProData?.statut_commercial,
-                                besoin_principal: ficheProData?.besoin_principal ?? [],
-                                accompagnement: ficheProData?.accompagnement ?? [],
-                                employe_referent: ficheProData?.employe_referent,
-                              }),
-                            });
-                            if (ficheProData?.note_pro?.trim()) {
-                              await fetch(`/api/clients/${newDevisClient.id}/notes`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ text: ficheProData.note_pro, type: 'pro' }),
-                              });
-                            }
-                            setNewDevisTab('devis');
-                          } finally { setFicheProSaving(false); }
-                        }}
-                        disabled={ficheProSaving}
-                        className="flex-1 py-2.5 bg-pink-500 text-white rounded-xl text-sm font-700 hover:bg-pink-600 disabled:opacity-50 transition-colors"
-                      >
-                        {ficheProSaving ? 'Enregistrement...' : '✅ Enregistrer et aller au devis'}
-                      </button>
-                    </div>
-                  </div>
+                  <FicheProModal
+                    open={true}
+                    embedded={true}
+                    initialClient={newDevisClient}
+                    onClose={() => setNewDevisTab('devis')}
+                    onSaved={() => setNewDevisTab('devis')}
+                  />
                 )}
               </div>
             </div>
