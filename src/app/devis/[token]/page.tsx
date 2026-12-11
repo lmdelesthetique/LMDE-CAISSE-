@@ -112,7 +112,14 @@ export default function DevisClientPage() {
         setItems(mapped);
         setOriginalItems(mapped);
         if (data.devis.type_expedition) setDeliveryMode(data.devis.type_expedition);
-        if (data.devis.adresse_livraison) setDeliveryAddress(data.devis.adresse_livraison);
+        // Use saved address on devis, or fall back to client's saved address
+        if (data.devis.adresse_livraison) {
+          setDeliveryAddress(data.devis.adresse_livraison);
+        } else {
+          const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
+          const saved = [cl?.address, cl?.city].filter(Boolean).join(', ');
+          if (saved) setDeliveryAddress(saved);
+        }
         if (data.devis.client_response || ['livre', 'annule'].includes(data.devis.statut)) setSubmitted(true);
       })
       .catch(() => setErr('Impossible de charger le devis.'))

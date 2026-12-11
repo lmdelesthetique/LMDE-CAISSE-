@@ -56,8 +56,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     .select(`
       id, numero, items, discount_pct, credit, total_ttc, client_pays, paye_total,
       free_shipping, statut, client_response, client_responded_at, notes,
-      type_expedition, adresse_livraison,
-      client:clients(first_name, last_name)
+      type_expedition, adresse_livraison, client_id,
+      client:clients(first_name, last_name, address, city)
     `)
     .eq('client_token', token)
     .maybeSingle();
@@ -100,7 +100,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const { data: devis } = await supabase
     .from('devis_pro')
-    .select('id, numero, statut, discount_pct, credit, client_pays, client_response, client:clients(first_name, last_name)')
+    .select('id, numero, statut, discount_pct, credit, client_pays, client_response, client_id, client:clients(first_name, last_name)')
     .eq('client_token', token)
     .maybeSingle();
 
@@ -131,6 +131,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (body.delivery_mode === 'livraison' || body.delivery_mode === 'retrait') {
     patch.type_expedition = body.delivery_mode;
     patch.adresse_livraison = body.delivery_mode === 'livraison' ? (body.delivery_address ?? null) : null;
+  }
+
+  // Persist delivery address to client record so future devis pre-fill it
+  const clientId = (devis as any).client_id;
+  if (body.delivery_mode === 'livraison' && body.delivery_address && clientId) {
+    supabase.from('clients').update({ address: body.delivery_address }).eq('id', clientId).then(() => {});
   }
 
   if (response === 'modified' && Array.isArray(body.items)) {
