@@ -468,7 +468,7 @@ function useProductSearch() {
     const t = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=40`);
+        const res = await fetch(`/api/products/search?q=${encodeURIComponent(query)}&limit=80`);
         const data = await res.json();
         setResults((data.products ?? []).map((p: any) => ({
           id: p.id, name: p.name, ref: p.ref ?? '',

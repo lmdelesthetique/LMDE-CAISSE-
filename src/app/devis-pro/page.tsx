@@ -442,6 +442,25 @@ export default function DevisProPage() {
       .catch(() => setStockMap({}));
   }, [selected?.id]);
 
+  // ── Notification sound (Shopify-style) ─────────────────────────────────────
+  const playNotificationSound = useCallback(() => {
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(800, ctx.currentTime);
+      osc.frequency.setValueAtTime(600, ctx.currentTime + 0.12);
+      osc.frequency.setValueAtTime(900, ctx.currentTime + 0.24);
+      gain.gain.setValueAtTime(0.4, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.4);
+    } catch { /* AudioContext not available */ }
+  }, []);
+
   // ── Computed stats ──────────────────────────────────────────────────────────
   const stats = useMemo(() => {
     const active = devisList.filter((d) => !['livre', 'annule'].includes(d.statut));
@@ -453,12 +472,22 @@ export default function DevisProPage() {
     return { pipeline, aValider, aPrepa, prets, reponsesRecues };
   }, [devisList]);
 
-  // Reset banner dismiss when new responses arrive (after a refresh)
+  // Reset banner + play sound when new client responses arrive
   const prevReponsesRef = React.useRef(0);
   useEffect(() => {
-    if (stats.reponsesRecues > prevReponsesRef.current) setBannerDismissed(false);
+    if (stats.reponsesRecues > prevReponsesRef.current) {
+      setBannerDismissed(false);
+      // Don't play on initial load (prevReponsesRef starts at 0)
+      if (prevReponsesRef.current > 0) playNotificationSound();
+    }
     prevReponsesRef.current = stats.reponsesRecues;
-  }, [stats.reponsesRecues]);
+  }, [stats.reponsesRecues, playNotificationSound]);
+
+  // Poll every 45s to detect new client_valide / client_modifie responses
+  useEffect(() => {
+    const id = setInterval(() => { fetchDevis(); }, 45_000);
+    return () => clearInterval(id);
+  }, [fetchDevis]);
 
   // ── Top products ────────────────────────────────────────────────────────────
   const topProducts = useMemo(() => {
