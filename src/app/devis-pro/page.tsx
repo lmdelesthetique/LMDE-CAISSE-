@@ -1212,7 +1212,124 @@ export default function DevisProPage() {
     }
   };
 
-  // ── Generate Stripe payment link ──────────────────────────────────────────
+  // ── Print bordereau de préparation ───────────────────────────────────────
+  const printBordereau = (devis: DevisPro) => {
+    const client = devis.client;
+    const clientName = client ? `${clientFirstName(client.firstName, client.lastName)} ${client.lastName ?? ''}`.trim() : 'Cliente';
+    const dateStr = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    const isLivraison = devis.type_expedition === 'livraison';
+    const restant = Math.max(0, devis.client_pays - (devis.paye_total ?? 0));
+
+    const itemsHtml = devis.items.map(item => {
+      const img = item.imageUrl
+        ? `<img src="${item.imageUrl}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;" />`
+        : `<div style="width:72px;height:72px;border-radius:8px;background:#f3f4f6;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;font-size:24px;">📦</div>`;
+      const isBonus = item.isBonus;
+      const discountPct = item.discountPct ?? 0;
+      const unitPrice = (item.sellPrice ?? item.price ?? 0) * (1 - discountPct / 100);
+      const lineTotal = unitPrice * item.qty;
+      return `
+        <div style="display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid #f3f4f6;">
+          <div style="flex-shrink:0;">${img}</div>
+          <div style="flex:1;min-width:0;">
+            <p style="margin:0;font-size:13px;font-weight:700;color:#111;">${item.name}</p>
+            <p style="margin:2px 0 0;font-size:11px;color:#6b7280;">${item.ref ?? ''}${isBonus ? ' · <span style="color:#d97706;font-weight:700;">Budget Pro offert</span>' : ''}</p>
+            ${discountPct > 0 ? `<p style="margin:2px 0 0;font-size:11px;color:#b45309;">Remise -${discountPct}% · ${unitPrice.toFixed(2)} €/u</p>` : ''}
+          </div>
+          <div style="flex-shrink:0;text-align:right;">
+            <p style="margin:0;font-size:18px;font-weight:800;color:#111;">×${item.qty}</p>
+            <p style="margin:2px 0 0;font-size:11px;color:${isBonus ? '#d97706' : '#6b7280'};">${isBonus ? 'Offert' : lineTotal.toFixed(2) + ' €'}</p>
+          </div>
+        </div>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bordereau — ${devis.numero ?? devis.id}</title>
+  <style>
+    @media print { body { margin: 0; } @page { margin: 16mm; } }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111; background: #fff; max-width: 700px; margin: 0 auto; padding: 24px 20px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 14px; margin-bottom: 18px; }
+    .store { font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
+    .store-sub { font-size: 11px; color: #6b7280; margin-top: 2px; }
+    .doc-title { font-size: 20px; font-weight: 900; letter-spacing: -0.5px; text-align: right; }
+    .doc-num { font-size: 12px; color: #6b7280; text-align: right; margin-top: 2px; }
+    .info-row { display: flex; gap: 24px; margin-bottom: 14px; }
+    .info-block { flex: 1; background: #f9fafb; border-radius: 10px; padding: 10px 14px; }
+    .info-block-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #9ca3af; margin-bottom: 4px; }
+    .info-block-value { font-size: 13px; font-weight: 700; color: #111; }
+    .info-block-sub { font-size: 11px; color: #6b7280; margin-top: 2px; }
+    .items-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #9ca3af; margin: 18px 0 6px; }
+    .totals { margin-top: 16px; border-top: 2px solid #111; padding-top: 12px; display: flex; justify-content: flex-end; gap: 32px; }
+    .total-item { text-align: right; }
+    .total-label { font-size: 11px; color: #6b7280; font-weight: 600; }
+    .total-value { font-size: 16px; font-weight: 800; color: #111; }
+    .total-value.red { color: #dc2626; }
+    .notes-box { margin-top: 14px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px 14px; }
+    .notes-label { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #c2410c; margin-bottom: 4px; }
+    .notes-text { font-size: 12px; color: #9a3412; white-space: pre-line; }
+    .footer { margin-top: 20px; text-align: center; font-size: 10px; color: #d1d5db; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="store">Le Monde de l'Esthétique</div>
+      <div class="store-sub">Bordereau de préparation · ${dateStr}</div>
+    </div>
+    <div>
+      <div class="doc-title">📋 PRÉPARATION</div>
+      <div class="doc-num">${devis.numero ?? devis.id}</div>
+    </div>
+  </div>
+
+  <div class="info-row">
+    <div class="info-block">
+      <div class="info-block-label">Cliente</div>
+      <div class="info-block-value">${clientName}</div>
+      ${client?.phone || client?.whatsapp ? `<div class="info-block-sub">📞 ${client.whatsapp ?? client.phone}</div>` : ''}
+    </div>
+    <div class="info-block" style="background:${isLivraison ? '#eff6ff' : '#f0fdf4'};">
+      <div class="info-block-label">Expédition</div>
+      <div class="info-block-value">${isLivraison ? '🚚 Livraison' : '🏪 Retrait boutique'}</div>
+      ${isLivraison && devis.adresse_livraison ? `<div class="info-block-sub" style="white-space:pre-line;">${devis.adresse_livraison}</div>` : ''}
+    </div>
+    <div class="info-block" style="background:${restant > 0 ? '#fef2f2' : '#f0fdf4'};">
+      <div class="info-block-label">Paiement</div>
+      <div class="info-block-value" style="color:${restant > 0 ? '#dc2626' : '#16a34a'};">${restant > 0 ? `Reste ${restant.toFixed(2)} €` : '✅ Soldé'}</div>
+      <div class="info-block-sub">Payé : ${(devis.paye_total ?? 0).toFixed(2)} € / ${devis.client_pays.toFixed(2)} €</div>
+    </div>
+  </div>
+
+  ${devis.notes_preparation ? `<div class="notes-box"><div class="notes-label">📝 Notes de préparation</div><div class="notes-text">${devis.notes_preparation}</div></div>` : ''}
+
+  <div class="items-title">${devis.items.length} article${devis.items.length > 1 ? 's' : ''}</div>
+  ${itemsHtml}
+
+  <div class="totals">
+    <div class="total-item">
+      <div class="total-label">Total TTC</div>
+      <div class="total-value">${devis.total_ttc.toFixed(2)} €</div>
+    </div>
+    <div class="total-item">
+      <div class="total-label">Client paie</div>
+      <div class="total-value">${devis.client_pays.toFixed(2)} €</div>
+    </div>
+    ${restant > 0 ? `<div class="total-item"><div class="total-label">Reste à encaisser</div><div class="total-value red">${restant.toFixed(2)} €</div></div>` : `<div class="total-item"><div class="total-label">Statut</div><div class="total-value" style="color:#16a34a;">✅ Payé</div></div>`}
+  </div>
+
+  <div class="footer">Le Monde de l'Esthétique — Imprimé le ${new Date().toLocaleDateString('fr-FR')}</div>
+  <script>window.onload = () => { window.print(); }<\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=800,height=900');
+    if (win) { win.document.write(html); win.document.close(); }
+  };
+
+  // ── Generate Stripe payment link ───────────────────────────────────────────
   const generateStripeLink = async (devis: DevisPro) => {
     setGeneratingStripe(true);
     setStripeLink(null);
@@ -1880,10 +1997,17 @@ export default function DevisProPage() {
                 </a>
                 {selected.pdf_url && (
                   <a href={selected.pdf_url} target="_blank" rel="noreferrer"
-                    className="p-2 rounded-xl border border-border hover:bg-muted text-muted-foreground transition-colors" title="PDF">
+                    className="p-2 rounded-xl border border-border hover:bg-muted text-muted-foreground transition-colors" title="PDF devis client">
                     <Icon name="DocumentArrowDownIcon" size={15} />
                   </a>
                 )}
+                <button
+                  onClick={() => printBordereau(selected)}
+                  className="p-2 rounded-xl border border-border hover:bg-orange-50 hover:border-orange-200 text-orange-600 transition-colors"
+                  title="Imprimer bordereau de préparation"
+                >
+                  <Icon name="PrinterIcon" size={15} />
+                </button>
                 <button onClick={() => setSelected(null)} className="hidden lg:block p-2 rounded-xl hover:bg-muted text-muted-foreground transition-colors">
                   <Icon name="XMarkIcon" size={15} />
                 </button>
