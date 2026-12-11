@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
+import FicheProModal from '@/components/FicheProModal';
 
 const ProDevisPanel = dynamic(() => import('@/app/clients/components/ProDevisPanel'), { ssr: false });
 
@@ -250,6 +251,7 @@ export default function DevisProPage() {
   const [activeTab, setActiveTab] = useState<Statut | 'tous'>('tous');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<DevisPro | null>(null);
+  const [showFicheProModal, setShowFicheProModal] = useState(false);
   const [selectedFichePro, setSelectedFichePro] = useState<any>(null);
   const [savingFichePro, setSavingFichePro] = useState(false);
   const [showFicheProPanel, setShowFicheProPanel] = useState(false);
@@ -1261,6 +1263,12 @@ export default function DevisProPage() {
               >
                 {migrating ? <Icon name="ArrowPathIcon" size={14} className="animate-spin" /> : <Icon name="ArrowDownTrayIcon" size={14} />}
                 Importer anciens
+              </button>
+              <button
+                onClick={() => setShowFicheProModal(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-pink-500 text-white rounded-xl text-sm font-700 hover:bg-pink-600 transition-colors"
+              >
+                💅 Fiche Pro
               </button>
               <button
                 onClick={() => setShowNewDevis(true)}
@@ -2768,6 +2776,9 @@ export default function DevisProPage() {
           </div>
         </div>
       )}
+
+      {/* ── Fiche Pro Modal ── */}
+      <FicheProModal open={showFicheProModal} onClose={() => setShowFicheProModal(false)} />
 
       {/* ── Nouveau devis overlay ── */}
       {showNewDevis && (
