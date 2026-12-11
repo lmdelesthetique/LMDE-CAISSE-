@@ -1250,9 +1250,14 @@ export default function DevisProPage() {
         {/* Header */}
         <div className="shrink-0 bg-white border-b border-border px-6 py-4">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-xl font-800 text-foreground tracking-tight">Devis Pro</h1>
-              <p className="text-xs text-muted-foreground mt-0.5">Gestion des devis professionnels</p>
+            <div className="flex items-center gap-3">
+              <a href="/" className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors" title="Retour au menu">
+                <Icon name="ArrowLeftIcon" size={18} />
+              </a>
+              <div>
+                <h1 className="text-xl font-800 text-foreground tracking-tight">Devis Pro</h1>
+                <p className="text-xs text-muted-foreground mt-0.5">Gestion des devis professionnels</p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1265,17 +1270,10 @@ export default function DevisProPage() {
                 Importer anciens
               </button>
               <button
-                onClick={() => setShowFicheProModal(true)}
+                onClick={() => setShowNewDevis(true)}
                 className="flex items-center gap-2 px-4 py-2 bg-pink-500 text-white rounded-xl text-sm font-700 hover:bg-pink-600 transition-colors"
               >
-                💅 Fiche Pro
-              </button>
-              <button
-                onClick={() => setShowNewDevis(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-700 hover:opacity-90 transition-opacity"
-              >
-                <Icon name="PlusIcon" size={16} />
-                Nouveau devis
+                💅 Fiche Pro + Nouveau devis
               </button>
             </div>
           </div>
