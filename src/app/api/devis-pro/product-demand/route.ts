@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
         name: p.name,
         imageUrl: st?.imageUrl || p.imageUrl,
         ref: st?.ref || p.ref,
-        devisCount: p.devisCount,
+        devisCount: p.devisRefs.length, // unique devis count (not line-item count)
         totalQty: p.totalQty,
         devisRefs: p.devisRefs,
         statuts: p.statuts,
