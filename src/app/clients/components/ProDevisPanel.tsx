@@ -492,6 +492,7 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
   placeholder: string; onAdd: (p: SearchProduct) => void; variant?: 'gold' | 'pink';
 }) {
   const { query, setQuery, results, searching, showResults, setShowResults, clear } = useProductSearch();
+  const [selected, setSelected] = useState<Map<string, SearchProduct>>(new Map());
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setShowResults(false); };
@@ -499,10 +500,30 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
     return () => document.removeEventListener('mousedown', h);
   }, [setShowResults]);
 
+  // Reset selection when query changes
+  useEffect(() => { setSelected(new Map()); }, [query]);
+
   const ring = variant === 'pink' ? 'focus-within:ring-pink-300' : 'focus-within:ring-[#B8960C]/40';
   const icon = variant === 'pink' ? 'text-pink-400' : 'text-[#B8960C]';
   const hover = variant === 'pink' ? 'hover:bg-pink-50' : 'hover:bg-[#FDF8E7]';
-  const addIcon = variant === 'pink' ? 'text-pink-400' : 'text-[#B8960C]';
+  const accentBg = variant === 'pink' ? 'bg-pink-500' : 'bg-[#B8960C]';
+  const accentText = variant === 'pink' ? 'text-pink-600' : 'text-[#B8960C]';
+  const checkBg = variant === 'pink' ? 'bg-pink-500 border-pink-500' : 'bg-[#B8960C] border-[#B8960C]';
+
+  const toggleSelect = (p: SearchProduct) => {
+    setSelected(prev => {
+      const next = new Map(prev);
+      if (next.has(p.id)) next.delete(p.id);
+      else next.set(p.id, p);
+      return next;
+    });
+  };
+
+  const addSelected = () => {
+    for (const p of selected.values()) onAdd(p);
+    clear();
+    setSelected(new Map());
+  };
 
   return (
     <div className="relative" ref={ref}>
@@ -514,33 +535,60 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
         {searching && <Icon name="ArrowPathIcon" size={14} className="animate-spin text-muted-foreground shrink-0" />}
       </div>
       {showResults && results.length > 0 && (
-        <div className="absolute top-full left-0 z-50 mt-1 bg-white border border-border rounded-xl shadow-xl max-h-[520px] overflow-y-auto" style={{ width: 'max(100%, 420px)' }}>
-          {results.map((p) => (
-            <button key={p.id} onClick={() => { onAdd(p); clear(); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 ${hover} transition-colors text-left border-b border-border/40 last:border-0`}>
-              {p.imageUrl ? (
-                <img src={p.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0 border border-border" />
-              ) : (
-                <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                  <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
+        <div className="absolute top-full left-0 z-50 mt-1 bg-white border border-border rounded-xl shadow-xl flex flex-col" style={{ width: 'max(100%, 420px)', maxHeight: '540px' }}>
+          <div className="overflow-y-auto flex-1" style={{ maxHeight: selected.size > 0 ? '460px' : '540px' }}>
+            {results.map((p) => {
+              const isSelected = selected.has(p.id);
+              return (
+                <div key={p.id}
+                  onClick={() => toggleSelect(p)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors text-left border-b border-border/40 last:border-0 ${isSelected ? (variant === 'pink' ? 'bg-pink-50' : 'bg-[#FDF8E7]') : hover}`}>
+                  {/* Checkbox */}
+                  <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? checkBg : 'border-gray-300 bg-white'}`}>
+                    {isSelected && (
+                      <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </div>
+                  {p.imageUrl ? (
+                    <img src={p.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0 border border-border" />
+                  ) : (
+                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                      <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-500 text-foreground truncate">{p.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{p.ref} · {p.sellPrice.toFixed(2)} €</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {p.stock <= 0 ? (
+                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">Rupture</span>
+                    ) : p.stock <= 3 ? (
+                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{p.stock} en stock</span>
+                    ) : (
+                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">{p.stock} en stock</span>
+                    )}
+                  </div>
                 </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-500 text-foreground truncate">{p.name}</p>
-                <p className="text-[11px] text-muted-foreground">{p.ref} · {p.sellPrice.toFixed(2)} €</p>
-              </div>
-              <div className="shrink-0 text-right">
-                {p.stock <= 0 ? (
-                  <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">Rupture</span>
-                ) : p.stock <= 3 ? (
-                  <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{p.stock} en stock</span>
-                ) : (
-                  <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">{p.stock} en stock</span>
-                )}
-              </div>
-              <Icon name="PlusCircleIcon" size={20} className={`${addIcon} shrink-0`} />
-            </button>
-          ))}
+              );
+            })}
+          </div>
+          {/* Sticky add button */}
+          {selected.size > 0 ? (
+            <div className="border-t border-border p-2.5">
+              <button onClick={addSelected}
+                className={`w-full py-2.5 rounded-xl ${accentBg} text-white font-700 text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity`}>
+                <Icon name="PlusCircleIcon" size={16} className="text-white" />
+                Ajouter {selected.size} produit{selected.size > 1 ? 's' : ''} au devis
+              </button>
+            </div>
+          ) : (
+            <div className={`border-t border-border/40 px-3 py-1.5 text-center text-[11px] ${accentText} font-500`}>
+              Cliquez sur les produits pour les sélectionner
+            </div>
+          )}
         </div>
       )}
       {showResults && query.length >= 2 && !searching && results.length === 0 && (

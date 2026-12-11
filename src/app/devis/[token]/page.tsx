@@ -419,10 +419,10 @@ export default function DevisClientPage() {
         {/* Add product */}
         <button
           onClick={() => setShowCatalog(!showCatalog)}
-          className="w-full py-3 rounded-2xl border-2 border-dashed border-[#B8960C] text-[#B8960C] font-semibold text-sm flex items-center justify-center gap-2 hover:bg-amber-50 transition-colors mb-5"
+          className="w-full py-4 rounded-2xl bg-[#B8960C] text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#9A7A0A] active:scale-[.98] transition-all mb-5 shadow-md"
         >
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
           </svg>
           Ajouter un produit depuis le catalogue
         </button>
