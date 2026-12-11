@@ -1395,9 +1395,17 @@ export default function DevisProPage() {
             {/* Header */}
             <div className="sticky top-0 bg-white border-b border-border px-4 py-3 z-10">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <p className="text-sm font-700 text-foreground">📦 Recensement produits — Devis clients</p>
-                  <p className="text-xs text-muted-foreground">{productDemandData.length} produits · {productDemandTotal} devis analysés</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setShowProductDemand(false)}
+                    className="flex items-center gap-1 text-sm font-600 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    ← Retour
+                  </button>
+                  <div>
+                    <p className="text-sm font-700 text-foreground">📦 Recensement produits — Devis clients</p>
+                    <p className="text-xs text-muted-foreground">{productDemandData.length} produits · {productDemandTotal} devis analysés</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {/* Scope toggle */}
