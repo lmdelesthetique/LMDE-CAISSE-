@@ -514,6 +514,10 @@ export default function FicheProModal({ open, onClose, initialClient, embedded, 
         </div>
         {!loading && (
           <div className="shrink-0 px-5 py-4 border-t border-border bg-white flex items-center gap-3">
+            <a href={`/clients?id=${client.id}`} target="_blank" rel="noopener noreferrer"
+              className="shrink-0 text-xs font-600 text-primary hover:underline whitespace-nowrap">
+              👤 Voir fiche client →
+            </a>
             <button onClick={handleSave} disabled={saving}
               className="flex-1 py-2.5 bg-pink-500 text-white rounded-xl text-sm font-700 hover:bg-pink-600 disabled:opacity-50 transition-colors">
               {saving ? 'Enregistrement...' : saved ? '✓ Enregistrée !' : '✅ Enregistrer et aller au devis'}
