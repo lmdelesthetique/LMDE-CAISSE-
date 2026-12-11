@@ -57,9 +57,11 @@ export async function POST(req: NextRequest) {
           }
 
           const paiements: any[] = Array.isArray(devis.paiements) ? devis.paiements : [];
-          // Idempotency: skip if this Stripe session is already recorded
-          if (paiements.some((p: any) => p.note === session.id)) break;
+          // Idempotency: skip if this Stripe session is already confirmed (note = 'Stripe cs_xxx')
+          if (paiements.some((p: any) => p.note === `Stripe ${session.id}`)) break;
 
+          // Remove any pending entry for this session, add confirmed
+          const withoutPending = paiements.filter((p: any) => p.note !== `stripe-pending:${session.id}`);
           const newPaiement = {
             id: session.id,
             method: 'stripe',
@@ -67,8 +69,11 @@ export async function POST(req: NextRequest) {
             note: `Stripe ${session.id}`,
             date: new Date().toISOString(),
           };
-          const updatedPaiements = [...paiements, newPaiement];
-          const payeTotal = updatedPaiements.reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+          const updatedPaiements = [...withoutPending, newPaiement];
+          // Exclude any remaining pending stripe entries from total
+          const payeTotal = updatedPaiements
+            .filter((p: any) => !String(p.note ?? '').startsWith('stripe-pending:'))
+            .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
 
           await supabase
             .from('devis_pro')

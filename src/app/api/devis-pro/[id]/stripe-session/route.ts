@@ -70,7 +70,23 @@ export async function POST(_req: NextRequest, { params }: Ctx) {
       },
     });
 
-    return NextResponse.json({ url: session.url, amount: remaining });
+    // Save pending stripe entry in paiements (for status display — excluded from paye_total)
+    try {
+      const { data: cur } = await supabase.from('devis_pro').select('paiements').eq('id', id).maybeSingle();
+      const existing = Array.isArray(cur?.paiements) ? cur.paiements : [];
+      const cleaned = existing.filter((p: any) => !String(p.note ?? '').startsWith('stripe-pending:'));
+      const pending = {
+        id: `stripe-pending-${session.id}`,
+        method: 'stripe',
+        amount: remaining,
+        note: `stripe-pending:${session.id}`,
+        stripe_url: session.url,
+        date: new Date().toISOString(),
+      };
+      await supabase.from('devis_pro').update({ paiements: [...cleaned, pending] }).eq('id', id);
+    } catch { /* non-blocking */ }
+
+    return NextResponse.json({ url: session.url, amount: remaining, session_id: session.id });
   } catch (err: any) {
     console.error('[devis-pro/stripe-session]', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });

@@ -98,7 +98,9 @@ export default function DevisClientPage() {
   const [catalogView, setCatalogView] = useState<'categories' | 'products'>('categories');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<'retrait' | 'livraison'>('retrait');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryStreet, setDeliveryStreet] = useState('');
+  const [deliveryCityPostal, setDeliveryCityPostal] = useState('');
+  const [deliveryPhone, setDeliveryPhone] = useState('');
 
   useEffect(() => {
     if (!token) return;
@@ -112,13 +114,18 @@ export default function DevisClientPage() {
         setItems(mapped);
         setOriginalItems(mapped);
         if (data.devis.type_expedition) setDeliveryMode(data.devis.type_expedition);
-        // Use saved address on devis, or fall back to client's saved address
+        const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
         if (data.devis.adresse_livraison) {
-          setDeliveryAddress(data.devis.adresse_livraison);
+          // Parse previously-saved structured address (line 1 = street, line 2 = city+postal, line 3 = tel)
+          const lines = data.devis.adresse_livraison.split('\n');
+          setDeliveryStreet(lines[0] ?? '');
+          setDeliveryCityPostal(lines[1] ?? '');
+          const telLine = lines.find((l: string) => l.startsWith('Tél:') || l.startsWith('Tel:'));
+          if (telLine) setDeliveryPhone(telLine.replace(/^T[eé]l:\s*/i, '').trim());
         } else {
-          const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
-          const saved = [cl?.address, cl?.city].filter(Boolean).join(', ');
-          if (saved) setDeliveryAddress(saved);
+          // Pre-fill from client record (without name or phone)
+          if (cl?.address) setDeliveryStreet(cl.address);
+          if (cl?.city) setDeliveryCityPostal(cl.city);
         }
         if (data.devis.client_response || ['livre', 'annule'].includes(data.devis.statut)) setSubmitted(true);
       })
@@ -203,8 +210,8 @@ export default function DevisClientPage() {
       alert('Votre devis ne peut pas être vide.');
       return;
     }
-    if (deliveryMode === 'livraison' && !deliveryAddress.trim()) {
-      alert('Veuillez indiquer votre adresse de livraison.');
+    if (deliveryMode === 'livraison' && !deliveryStreet.trim()) {
+      alert('Veuillez indiquer votre adresse de livraison (numéro et rue).');
       return;
     }
     setSubmitting(true);
@@ -220,7 +227,11 @@ export default function DevisClientPage() {
           response: type,
           items: apiItems,
           delivery_mode: deliveryMode,
-          delivery_address: deliveryMode === 'livraison' ? deliveryAddress.trim() : null,
+          delivery_address: deliveryMode === 'livraison'
+            ? [deliveryStreet.trim(), deliveryCityPostal.trim(), deliveryPhone.trim() ? `Tél: ${deliveryPhone.trim()}` : ''].filter(Boolean).join('\n')
+            : null,
+          delivery_street: deliveryMode === 'livraison' ? deliveryStreet.trim() : null,
+          delivery_city_postal: deliveryMode === 'livraison' ? deliveryCityPostal.trim() : null,
         }),
       });
       if (!res.ok) {
@@ -409,16 +420,37 @@ export default function DevisClientPage() {
             </button>
           </div>
           {deliveryMode === 'livraison' && (
-            <div className="mt-4">
-              <label className="text-xs font-semibold text-gray-500 block mb-1.5">Adresse de livraison</label>
-              <textarea
-                value={deliveryAddress}
-                onChange={e => setDeliveryAddress(e.target.value)}
-                placeholder={`Prénom NOM\nNuméro et nom de la rue\nCode postal, Ville\nTél : 0696 XX XX XX`}
-                rows={4}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C] resize-none"
-              />
-              <p className="text-[11px] text-gray-400 mt-1">Indiquez votre adresse complète et un numéro de téléphone.</p>
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-gray-500 block mb-1">🏠 Numéro et rue <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  value={deliveryStreet}
+                  onChange={e => setDeliveryStreet(e.target.value)}
+                  placeholder="Ex : 23 rue Victor Hugo"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-500 block mb-1">🏙️ Code postal et ville</label>
+                <input
+                  type="text"
+                  value={deliveryCityPostal}
+                  onChange={e => setDeliveryCityPostal(e.target.value)}
+                  placeholder="Ex : 97200 Fort-de-France"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-500 block mb-1">📞 Téléphone (pour le livreur)</label>
+                <input
+                  type="tel"
+                  value={deliveryPhone}
+                  onChange={e => setDeliveryPhone(e.target.value)}
+                  placeholder="Ex : 0696 10 07 54"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
+                />
+              </div>
             </div>
           )}
         </div>

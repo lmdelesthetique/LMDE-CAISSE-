@@ -133,10 +133,15 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     patch.adresse_livraison = body.delivery_mode === 'livraison' ? (body.delivery_address ?? null) : null;
   }
 
-  // Persist delivery address to client record so future devis pre-fill it
+  // Persist structured delivery address to client record so future devis pre-fill it
   const clientId = (devis as any).client_id;
-  if (body.delivery_mode === 'livraison' && body.delivery_address && clientId) {
-    supabase.from('clients').update({ address: body.delivery_address }).eq('id', clientId).then(() => {});
+  if (body.delivery_mode === 'livraison' && clientId) {
+    const clientUpdate: Record<string, string> = {};
+    if (body.delivery_street) clientUpdate.address = body.delivery_street;
+    if (body.delivery_city_postal) clientUpdate.city = body.delivery_city_postal;
+    if (Object.keys(clientUpdate).length > 0) {
+      supabase.from('clients').update(clientUpdate).eq('id', clientId).then(() => {});
+    }
   }
 
   if (response === 'modified' && Array.isArray(body.items)) {

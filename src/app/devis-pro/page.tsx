@@ -30,6 +30,7 @@ interface Paiement {
   method: 'especes' | 'carte' | 'virement' | 'avoir' | 'sumup' | 'stripe' | 'alma';
   amount: number;
   note?: string;
+  stripe_url?: string;
   date: string;
 }
 
@@ -413,7 +414,9 @@ export default function DevisProPage() {
     setToCommander(new Set());
     setClientLink(null);
     setGeneratingLink(false);
-    setStripeLink(null);
+    // Restore pending stripe link if present in paiements
+    const pendingStripe = selected.paiements?.find(p => String(p.note ?? '').startsWith('stripe-pending:'));
+    setStripeLink(pendingStripe?.stripe_url ?? null);
     setClientSequences([]);
     setSelectedFichePro(null);
     setShowFicheProPanel(false);
@@ -2371,9 +2374,28 @@ export default function DevisProPage() {
                 <p className="text-xs text-muted-foreground">Aucun paiement enregistré</p>
               )}
 
-              {selected.paiements.map((p, i) => (
+              {selected.paiements.map((p, i) => {
+                const isStripePending = String(p.note ?? '').startsWith('stripe-pending:');
+                return (
                 <div key={i} className="py-1.5">
-                  {editingPaymentIdx === i ? (
+                  {isStripePending ? (
+                    // Stripe pending — show as awaiting, not editable
+                    <div className="flex items-center justify-between bg-violet-50 border border-violet-200 rounded-xl px-3 py-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm">⏳</span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-700 text-violet-700">Lien Stripe envoyé</p>
+                          <p className="text-[10px] text-violet-500">En attente de paiement · {fmtMoney(p.amount)}</p>
+                        </div>
+                      </div>
+                      {p.stripe_url && (
+                        <a href={p.stripe_url} target="_blank" rel="noreferrer"
+                          className="shrink-0 text-[10px] font-700 text-violet-600 hover:underline ml-2">
+                          Voir →
+                        </a>
+                      )}
+                    </div>
+                  ) : editingPaymentIdx === i ? (
                     <div className="flex flex-col gap-1.5 bg-muted/30 rounded-xl p-2 border border-border">
                       <div className="flex items-center gap-2">
                         <input type="number" value={editPaymentAmount} onChange={(e) => setEditPaymentAmount(e.target.value)}
@@ -2391,7 +2413,7 @@ export default function DevisProPage() {
                       <div className="flex items-center gap-2">
                         <Icon name={PAYMENT_METHODS.find((m) => m.value === p.method)?.icon ?? 'BanknotesIcon'} size={13} className="text-muted-foreground" />
                         <span className="text-xs text-foreground">{PAYMENT_METHODS.find((m) => m.value === p.method)?.label}</span>
-                        {p.note && <span className="text-[10px] text-muted-foreground">({p.note})</span>}
+                        {p.note && !isStripePending && <span className="text-[10px] text-muted-foreground">({p.note})</span>}
                       </div>
                       <div className="flex items-center gap-1">
                         <span className="text-xs font-700 text-emerald-600">+{fmtMoney(p.amount)}</span>
@@ -2413,13 +2435,14 @@ export default function DevisProPage() {
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
               {selected.paiements.length > 0 && (
                 <div className="flex items-center justify-between pt-2 border-t border-border mt-1">
                   <span className="text-xs font-700">Total payé</span>
                   <span className={`text-xs font-800 ${selected.paye_total >= selected.client_pays ? 'text-emerald-600' : 'text-orange-600'}`}>
-                    {fmtMoney(selected.paye_total)} / {fmtMoney(selected.client_pays)}
+                    {fmtMoney(selected.paiements.filter(p => !String(p.note ?? '').startsWith('stripe-pending:')).reduce((s, p) => s + p.amount, 0))} / {fmtMoney(selected.client_pays)}
                   </span>
                 </div>
               )}
