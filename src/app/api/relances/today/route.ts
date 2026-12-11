@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
   const { data: devisList, error: devisErr } = await supabase
     .from('devis_pro')
     .select(`
-      id, numero, date_reassort, statut, items, client_token, client_pays,
+      id, numero, date_reassort, statut, items, client_token, client_pays, created_at,
       client:clients(id, first_name, last_name, phone, whatsapp, email)
     `)
     .not('date_reassort', 'is', null)
@@ -166,6 +166,14 @@ export async function GET(req: NextRequest) {
 
           if (stepDate < windowStart || stepDate > today) {
             checkDbg.skip = 'out_of_window';
+            cycleDbg.checks.push(checkDbg);
+            continue;
+          }
+
+          // Don't fire steps whose theoretical date predates the devis creation
+          const devisCreatedAt = String(devis.created_at ?? '').substring(0, 10);
+          if (devisCreatedAt && stepDate < devisCreatedAt) {
+            checkDbg.skip = 'before_devis_creation';
             cycleDbg.checks.push(checkDbg);
             continue;
           }
