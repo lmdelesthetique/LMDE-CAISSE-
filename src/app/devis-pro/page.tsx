@@ -1601,10 +1601,17 @@ export default function DevisProPage() {
               )}
             </div>
           ) : (
-            filtered.map((devis) => {
+            (() => {
+              // Count how many devis each client has in the FULL list (not just filtered)
+              const clientDevisCount: Record<string, number> = {};
+              for (const d of devisList) {
+                if (d.client_id) clientDevisCount[d.client_id] = (clientDevisCount[d.client_id] ?? 0) + 1;
+              }
+              return filtered.map((devis) => {
               const badge = statutBadge(devis.statut);
               const days = daysSince(devis.sent_at ?? devis.created_at);
               const isUrgent = devis.statut === 'envoye' && (days ?? 0) >= 3;
+              const multiDevisCount = devis.client_id ? (clientDevisCount[devis.client_id] ?? 1) : 1;
               return (
                 <button
                   key={devis.id}
@@ -1621,9 +1628,16 @@ export default function DevisProPage() {
                         </span>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-700 text-foreground truncate">
-                          {devis.client?.firstName} {devis.client?.lastName}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-sm font-700 text-foreground truncate">
+                            {devis.client?.firstName} {devis.client?.lastName}
+                          </p>
+                          {multiDevisCount > 1 && (
+                            <span className="shrink-0 text-[10px] font-800 px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">
+                              {multiDevisCount} devis
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-muted-foreground">
                           {devis.numero ?? '—'}
                           {devis.created_by && (
@@ -1700,7 +1714,8 @@ export default function DevisProPage() {
                   )}
                 </button>
               );
-            })
+            });
+            })()
           )}
         </div>}
       </div>
