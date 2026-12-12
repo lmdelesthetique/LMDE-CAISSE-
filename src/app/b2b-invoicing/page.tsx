@@ -59,6 +59,7 @@ interface B2BDocument {
   notes: string;
   paymentTerms: string;
   paymentMethod?: string;
+  globalDiscountPct: number;
   totalHt: number;
   totalTva: number;
   totalTtc: number;
@@ -129,6 +130,7 @@ const SEED_DOCS: B2BDocument[] = [
     ],
     notes: 'Merci pour votre confiance.',
     paymentTerms: 'Paiement à 30 jours',
+    globalDiscountPct: 0,
     totalHt: 826.8,
     totalTva: 165.36,
     totalTtc: 992.16,
@@ -154,6 +156,7 @@ const SEED_DOCS: B2BDocument[] = [
     ],
     notes: 'Devis valable 30 jours.',
     paymentTerms: 'Paiement à 30 jours',
+    globalDiscountPct: 0,
     totalHt: 297,
     totalTva: 59.4,
     totalTtc: 356.4,
@@ -180,6 +183,7 @@ const SEED_DOCS: B2BDocument[] = [
     ],
     notes: 'Facture proforma pour commande internationale.',
     paymentTerms: 'Paiement immédiat',
+    globalDiscountPct: 0,
     totalHt: 783.2,
     totalTva: 156.64,
     totalTtc: 939.84,
@@ -196,14 +200,18 @@ function calcLine(line: LineItem) {
   return { ht: afterDiscount, tva, ttc: afterDiscount + tva };
 }
 
-function calcTotals(lines: LineItem[]) {
-  let totalHt = 0, totalTva = 0;
+function calcTotals(lines: LineItem[], globalDiscountPct = 0) {
+  let subHt = 0, subTva = 0;
   for (const l of lines) {
     const { ht, tva } = calcLine(l);
-    totalHt += ht;
-    totalTva += tva;
+    subHt += ht;
+    subTva += tva;
   }
-  return { totalHt, totalTva, totalTtc: totalHt + totalTva };
+  const factor = 1 - Math.min(100, Math.max(0, globalDiscountPct)) / 100;
+  const totalHt = Math.round(subHt * factor * 100) / 100;
+  const totalTva = Math.round(subTva * factor * 100) / 100;
+  const discountAmount = Math.round((subHt - totalHt) * 100) / 100;
+  return { subHt, subTva, totalHt, totalTva, totalTtc: totalHt + totalTva, discountAmount };
 }
 
 function newLine(): LineItem {
@@ -268,6 +276,7 @@ function DocFormModal({ doc, allDocs, clients, onClose, onSave }: DocFormModalPr
   const [saleDate, setSaleDate] = useState(doc?.issueDate ?? new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(doc?.dueDate ?? '');
   const [lines, setLines] = useState<LineItem[]>(doc?.lines?.length ? doc.lines : [newLine()]);
+  const [globalDiscountPct, setGlobalDiscountPct] = useState<number>(doc?.globalDiscountPct ?? 0);
   const [notes, setNotes] = useState(doc?.notes ?? '');
   const [paymentTerms, setPaymentTerms] = useState(doc?.paymentTerms ?? 'Paiement à 30 jours');
   const [paymentMethod, setPaymentMethod] = useState(doc?.paymentMethod ?? 'virement');
@@ -406,11 +415,12 @@ function DocFormModal({ doc, allDocs, clients, onClose, onSave }: DocFormModalPr
     setLines((prev) => prev.filter((l) => l.id !== id));
   }
 
-  const { totalHt, totalTva, totalTtc } = calcTotals(lines);
+  const { subHt, totalHt, totalTva, totalTtc, discountAmount } = calcTotals(lines, globalDiscountPct);
 
-  // TVA breakdown by rate
+  // TVA breakdown by rate (after global discount applied proportionally)
+  const factor = 1 - Math.min(100, Math.max(0, globalDiscountPct)) / 100;
   const tvaBreakdown = TVA_RATES.map((rate) => {
-    const base = lines.filter((l) => l.tvaRate === rate).reduce((s, l) => s + calcLine(l).ht, 0);
+    const base = lines.filter((l) => l.tvaRate === rate).reduce((s, l) => s + calcLine(l).ht, 0) * factor;
     const tva = base * (rate / 100);
     return { rate, base, tva };
   }).filter((r) => r.base > 0);
@@ -438,6 +448,7 @@ function DocFormModal({ doc, allDocs, clients, onClose, onSave }: DocFormModalPr
       notes,
       paymentTerms,
       paymentMethod: status === 'paid' ? paymentMethod : undefined,
+      globalDiscountPct,
       totalHt,
       totalTva,
       totalTtc,
@@ -777,9 +788,38 @@ function DocFormModal({ doc, allDocs, clients, onClose, onSave }: DocFormModalPr
             </div>
 
             {/* Totals */}
-            <div className="w-64 space-y-1.5">
+            <div className="w-72 space-y-1.5">
+              {globalDiscountPct > 0 && (
+                <div className="flex justify-between text-sm text-muted-foreground">
+                  <span>Sous-total HT</span>
+                  <span className="font-medium">{formatCurrency(subHt)}</span>
+                </div>
+              )}
+              {/* Global discount input */}
+              <div className="flex items-center justify-between gap-3 py-1.5 border border-dashed border-primary/40 rounded-xl px-3 bg-primary/5">
+                <label className="text-sm font-600 text-primary whitespace-nowrap">Remise globale</label>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number" min={0} max={100} step={0.5}
+                    value={globalDiscountPct === 0 ? '' : globalDiscountPct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setGlobalDiscountPct(isNaN(v) ? 0 : Math.min(100, Math.max(0, v)));
+                    }}
+                    placeholder="0"
+                    className="w-16 text-right border border-primary/30 rounded-lg px-2 py-1 text-sm font-700 text-primary focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white"
+                  />
+                  <span className="text-sm font-700 text-primary">%</span>
+                </div>
+              </div>
+              {globalDiscountPct > 0 && (
+                <div className="flex justify-between text-sm text-red-600 font-600">
+                  <span>Remise -{globalDiscountPct}%</span>
+                  <span>-{formatCurrency(discountAmount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Total HT</span>
+                <span className="text-muted-foreground">Total HT net</span>
                 <span className="font-medium">{formatCurrency(totalHt)}</span>
               </div>
               <div className="flex justify-between text-sm">
@@ -942,6 +982,8 @@ function printB2BDocument(doc: B2BDocument) {
   const ROSE_BORDER = '#f48fb1';
 
   const hasImages = doc.lines.some((l) => l.imageUrl);
+  const { subHt, subTva, totalHt, totalTva, totalTtc, discountAmount } = calcTotals(doc.lines, doc.globalDiscountPct ?? 0);
+  const hasGlobalDiscount = (doc.globalDiscountPct ?? 0) > 0;
 
   const itemRows = doc.lines.map((l) => {
     const disc = l.discount > 0 ? l.unitPrice * l.quantity * (l.discount / 100) : 0;
@@ -1042,18 +1084,33 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#1a0a1e;backgro
 
   <!-- Totals -->
   <div style="display:flex;justify-content:flex-end;margin-bottom:6mm">
-    <table style="width:78mm;border-collapse:collapse">
+    <table style="width:88mm;border-collapse:collapse">
+      ${hasGlobalDiscount ? `
       <tr>
-        <td style="padding:4px 6px;font-size:10pt;color:#555">Total HT</td>
-        <td style="padding:4px 6px;font-size:10pt;text-align:right">${doc.totalHt.toFixed(2)} €</td>
+        <td style="padding:4px 6px;font-size:10pt;color:#555">Sous-total HT</td>
+        <td style="padding:4px 6px;font-size:10pt;text-align:right;color:#555">${subHt.toFixed(2)} €</td>
       </tr>
       <tr>
+        <td style="padding:4px 6px;font-size:10pt;color:${ROSE};font-weight:600">Remise -${doc.globalDiscountPct}%</td>
+        <td style="padding:4px 6px;font-size:10pt;text-align:right;color:${ROSE};font-weight:600">-${discountAmount.toFixed(2)} €</td>
+      </tr>
+      <tr>
+        <td style="padding:4px 6px;font-size:10pt;font-weight:bold">Total HT net</td>
+        <td style="padding:4px 6px;font-size:10pt;text-align:right;font-weight:bold">${totalHt.toFixed(2)} €</td>
+      </tr>
+      ` : `
+      <tr>
+        <td style="padding:4px 6px;font-size:10pt;color:#555">Total HT</td>
+        <td style="padding:4px 6px;font-size:10pt;text-align:right">${totalHt.toFixed(2)} €</td>
+      </tr>
+      `}
+      <tr>
         <td style="padding:4px 6px;font-size:10pt;color:#555">Total TVA</td>
-        <td style="padding:4px 6px;font-size:10pt;text-align:right">${doc.totalTva.toFixed(2)} €</td>
+        <td style="padding:4px 6px;font-size:10pt;text-align:right">${totalTva.toFixed(2)} €</td>
       </tr>
       <tr>
         <td style="padding:6px 8px;font-size:12pt;font-weight:bold;background:${ROSE};color:#fff;border-radius:4px 0 0 4px">TOTAL TTC</td>
-        <td style="padding:6px 8px;font-size:13pt;font-weight:bold;text-align:right;background:${ROSE};color:#fff;border-radius:0 4px 4px 0">${doc.totalTtc.toFixed(2)} €</td>
+        <td style="padding:6px 8px;font-size:13pt;font-weight:bold;text-align:right;background:${ROSE};color:#fff;border-radius:0 4px 4px 0">${totalTtc.toFixed(2)} €</td>
       </tr>
     </table>
   </div>
@@ -1434,6 +1491,7 @@ function apiRowToDoc(row: any): B2BDocument {
     lines: Array.isArray(meta.lines) ? meta.lines : [],
     notes: meta.notes ?? '',
     paymentTerms: meta.paymentTerms ?? 'Paiement à 30 jours',
+    globalDiscountPct: Number(meta.globalDiscountPct ?? 0),
     totalHt: Number(row.total_ht ?? 0),
     totalTva: Number(row.total_tva ?? 0),
     totalTtc: Number(row.total_ttc ?? 0),
