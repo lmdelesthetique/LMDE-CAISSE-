@@ -104,6 +104,18 @@ async function restoreStockForDevis(supabase: ReturnType<typeof createAdminClien
 
   if (!movements?.length) return;
 
+  // Idempotency: skip if stock was already restored for this devis
+  const { data: alreadyRestored } = await supabase
+    .from('stock_movements_log')
+    .select('id')
+    .eq('source', 'devis_pro_annule')
+    .eq('reference', devisRef)
+    .limit(1);
+  if (alreadyRestored?.length) {
+    console.log('[devis-pro] stock already restored for', devisRef);
+    return;
+  }
+
   for (const mv of movements) {
     const { data: product } = await supabase
       .from('products')

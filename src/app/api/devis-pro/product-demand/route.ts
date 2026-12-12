@@ -19,10 +19,11 @@ export async function GET(req: NextRequest) {
       .order('created_at', { ascending: false })
       .range(from, from + PAGE - 1);
 
+    // Only count devis that have been sent to the client (not drafts or cancelled)
     if (scope === 'active') {
-      query = query.not('statut', 'in', '(annule,livre)');
+      query = query.not('statut', 'in', '(brouillon,en_discussion,annule,livre)');
     } else {
-      query = query.neq('statut', 'annule');
+      query = query.not('statut', 'in', '(brouillon,en_discussion,annule)');
     }
 
     const { data, error } = await query;

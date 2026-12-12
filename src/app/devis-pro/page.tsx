@@ -313,6 +313,8 @@ export default function DevisProPage() {
   const [ficheProSaving, setFicheProSaving] = useState(false);
   const [restoringItems, setRestoringItems] = useState(false);
   const [confirmAnnuler, setConfirmAnnuler] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingDevis, setDeletingDevis] = useState(false);
   const [notesDevis, setNotesDevis] = useState('');
   const [savingNotesDevis, setSavingNotesDevis] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
@@ -411,6 +413,7 @@ export default function DevisProPage() {
     setDateReassort(selected.date_reassort ?? '');
     setSelectedEmployeeId(selected.created_by_employee_id ?? '');
     setConfirmAnnuler(false);
+    setConfirmDelete(false);
     setToCommander(new Set());
     setClientLink(null);
     setGeneratingLink(false);
@@ -590,6 +593,24 @@ export default function DevisProPage() {
       toast.error(e.message);
     } finally {
       setStatusUpdating(false);
+    }
+  };
+
+  // ── Delete cancelled devis ───────────────────────────────────────────────────
+  const deleteDevis = async (id: string) => {
+    setDeletingDevis(true);
+    try {
+      const res = await fetch(`/api/devis-pro/${id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      setDevisList((prev) => prev.filter((d) => d.id !== id));
+      setSelected(null);
+      setConfirmDelete(false);
+      toast.success('Devis supprimé définitivement');
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setDeletingDevis(false);
     }
   };
 
@@ -1607,7 +1628,7 @@ export default function DevisProPage() {
                         onClick={() => { setProductDemandScope(s); fetchProductDemand(s); }}
                         className={`px-3 py-1 rounded-md transition-colors ${productDemandScope === s ? 'bg-white shadow text-foreground' : 'text-muted-foreground'}`}
                       >
-                        {s === 'active' ? 'Devis actifs' : 'Tous (hors annulé)'}
+                        {s === 'active' ? 'Envoyés actifs' : 'Envoyés + livrés'}
                       </button>
                     ))}
                   </div>
@@ -2833,6 +2854,32 @@ export default function DevisProPage() {
                   className="w-full mt-2 py-2 text-xs font-600 text-red-400 hover:text-red-600 transition-colors"
                 >
                   Annuler ce devis
+                </button>
+              )
+            )}
+            {selected.statut === 'annule' && (
+              confirmDelete ? (
+                <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-xl">
+                  <p className="text-xs font-700 text-red-700 mb-2 text-center">⚠️ Suppression définitive — irréversible</p>
+                  <div className="flex gap-2">
+                    <button onClick={() => setConfirmDelete(false)} disabled={deletingDevis} className="flex-1 py-2 text-xs font-600 border border-border rounded-xl hover:bg-muted transition-colors disabled:opacity-50">
+                      Annuler
+                    </button>
+                    <button
+                      onClick={() => deleteDevis(selected.id)}
+                      disabled={deletingDevis}
+                      className="flex-1 py-2 text-xs font-700 bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                    >
+                      {deletingDevis ? <><Icon name="ArrowPathIcon" size={12} className="animate-spin" />Suppression…</> : '🗑 Supprimer définitivement'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmDelete(true)}
+                  className="w-full mt-2 py-2 text-xs font-600 text-red-500 hover:text-red-700 border border-red-200 rounded-xl hover:bg-red-50 transition-colors"
+                >
+                  🗑 Supprimer ce devis annulé
                 </button>
               )
             )}
