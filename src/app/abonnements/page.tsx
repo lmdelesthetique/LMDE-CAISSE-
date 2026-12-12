@@ -1161,6 +1161,39 @@ export default function AbonnementsPage() {
     }
   };
 
+  // 🚨 URGENCE — Cancel ALL Stripe subscriptions without exception
+  const [cancellingAll, setCancellingAll] = useState(false);
+  const [cancelAllResult, setCancelAllResult] = useState<{ cancelled: number; errors: number } | null>(null);
+
+  const handleCancelAllStripe = async () => {
+    const first = confirm('⚠️ ATTENTION — Ceci va annuler TOUS les prélèvements Stripe sans exception. Continuer ?');
+    if (!first) return;
+    const second = confirm('✋ DERNIÈRE CONFIRMATION — Annuler ABSOLUMENT TOUS les abonnements Stripe maintenant ?');
+    if (!second) return;
+    setCancellingAll(true);
+    setCancelAllResult(null);
+    try {
+      const res = await fetch('/api/admin/cancel-all-stripe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'OUI_ANNULER_TOUT' }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setCancelAllResult({ cancelled: data.stripe_cancelled, errors: data.stripe_errors });
+        showEmailToast(data.stripe_errors === 0,
+          `${data.stripe_cancelled} abonnements annulés sur Stripe${data.stripe_errors > 0 ? ` · ${data.stripe_errors} erreurs` : ''}`);
+        load(); // refresh list
+      } else {
+        showEmailToast(false, data.error ?? 'Erreur');
+      }
+    } catch {
+      showEmailToast(false, 'Erreur réseau');
+    } finally {
+      setCancellingAll(false);
+    }
+  };
+
   // Add new subscriber flow
   const [showNewClientModal, setShowNewClientModal] = useState(false);
   const [subSetupClient, setSubSetupClient] = useState<Client | null>(null);
@@ -1433,6 +1466,26 @@ export default function AbonnementsPage() {
             <p className="text-sm text-muted-foreground mt-0.5">Gestion des box beauté mensuelles</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            {/* 🚨 URGENCE — Cancel ALL Stripe subscriptions */}
+            <button
+              onClick={handleCancelAllStripe}
+              disabled={cancellingAll}
+              title="URGENCE — Annuler TOUS les prélèvements Stripe sans exception"
+              className="flex items-center gap-2 px-3 py-2 bg-red-600 text-white border border-red-700 rounded-xl text-sm font-bold hover:bg-red-700 transition-colors disabled:opacity-40"
+            >
+              {cancellingAll ? (
+                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              ) : '🚨'}
+              {cancellingAll ? 'Annulation...' : 'Arrêter TOUS les prélèvements'}
+            </button>
+            {cancelAllResult && (
+              <span className="text-xs font-700 text-red-700 bg-red-50 border border-red-200 px-2 py-1 rounded-lg">
+                ✅ {cancelAllResult.cancelled} annulés{cancelAllResult.errors > 0 ? ` · ⚠️ ${cancelAllResult.errors} erreurs` : ''}
+              </span>
+            )}
             <button
               onClick={handleSyncStripeCancellations}
               disabled={stripeSyncing}

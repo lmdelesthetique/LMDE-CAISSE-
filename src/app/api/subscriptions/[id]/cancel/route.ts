@@ -55,20 +55,38 @@ export async function POST(
     if (retryErr) return NextResponse.json({ error: retryErr.message }, { status: 500 });
   }
 
-  // Cancel Stripe subscription if ID is stored (fetched separately to avoid schema issues)
+  // Cancel on Stripe — by subscription ID if stored, or by customer email as fallback
   try {
-    const { data: stripeData } = await supabase
-      .from('client_subscriptions')
-      .select('stripe_subscription_id')
-      .eq('id', id)
-      .maybeSingle();
-    const stripeSubId = (stripeData as any)?.stripe_subscription_id;
-    if (stripeSubId) {
-      const stripeKey = process.env.STRIPE_SECRET_KEY;
-      if (stripeKey) {
-        const Stripe = (await import('stripe')).default;
-        const stripe = new Stripe(stripeKey);
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    if (stripeKey) {
+      const Stripe = (await import('stripe')).default;
+      const stripe = new Stripe(stripeKey);
+
+      const { data: stripeData } = await supabase
+        .from('client_subscriptions')
+        .select('stripe_subscription_id, client:clients(email)')
+        .eq('id', id)
+        .maybeSingle();
+
+      const stripeSubId = (stripeData as any)?.stripe_subscription_id;
+
+      if (stripeSubId) {
         await stripe.subscriptions.cancel(stripeSubId);
+        console.log('[cancel subscription] cancelled by ID:', stripeSubId);
+      } else {
+        // Fallback: find active Stripe subscriptions by customer email
+        const clientObj = stripeData as any;
+        const email = Array.isArray(clientObj?.client) ? clientObj.client[0]?.email : clientObj?.client?.email;
+        if (email) {
+          const customers = await stripe.customers.list({ email, limit: 5 });
+          for (const customer of customers.data) {
+            const subs = await stripe.subscriptions.list({ customer: customer.id, status: 'active', limit: 10 });
+            for (const stripeSub of subs.data) {
+              await stripe.subscriptions.cancel(stripeSub.id);
+              console.log('[cancel subscription] cancelled by email fallback:', stripeSub.id, email);
+            }
+          }
+        }
       }
     }
   } catch (err: any) {
