@@ -787,6 +787,7 @@ export default function ProDevisPanel({
   const [currentDevisProId, setCurrentDevisProId] = useState<string | null>(null);
   const [generatingConcept, setGeneratingConcept] = useState(false);
   const [sendingConcept, setSendingConcept] = useState(false);
+  const [savingGeneral, setSavingGeneral] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -930,6 +931,46 @@ export default function ProDevisPanel({
       if (json.migrationNeeded) setMigrationNeeded(true);
       setSavedOk(true); setTimeout(() => setSavedOk(false), 3000);
     } finally { setSaving(false); }
+  };
+
+  const saveAsGeneral = async () => {
+    if (items.length === 0) return;
+    if (clientGeneral) {
+      const ok = confirm(`Cette cliente a déjà un Devis Général (${clientGeneral.numero}). Voulez-vous le remplacer par le devis actuel ?`);
+      if (!ok) return;
+      // Mark old Général as non-général first
+      await fetch(`/api/devis-pro/${clientGeneral.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_general: false }),
+      }).catch(() => {});
+    }
+    setSavingGeneral(true);
+    try {
+      const res = await fetch('/api/devis-pro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: client.id,
+          items,
+          discount_pct: discountPct,
+          credit,
+          total_ttc: totalValue,
+          client_pays: clientPays,
+          free_shipping: freeShipping,
+          statut: 'brouillon',
+          is_general: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.devis) {
+        setClientGeneral(data.devis);
+        const { toast } = await import('sonner');
+        toast.success(`📌 Devis Général enregistré — ${data.devis.numero}`);
+      }
+    } finally {
+      setSavingGeneral(false);
+    }
   };
 
   const archiveDevis = async () => {
@@ -1801,6 +1842,12 @@ export default function ProDevisPanel({
             </button>
           )}
         </div>
+        {items.length > 0 && (
+          <button onClick={saveAsGeneral} disabled={savingGeneral}
+            className={`w-full py-2.5 rounded-xl text-sm font-700 transition-colors flex items-center justify-center gap-2 ${clientGeneral ? 'border-2 border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-2 border-amber-300 text-amber-700 hover:bg-amber-50'} disabled:opacity-40`}>
+            {savingGeneral ? <><Icon name="ArrowPathIcon" size={13} className="animate-spin" />Enregistrement…</> : <>📌 {clientGeneral ? 'Remplacer le Devis Général' : 'Enregistrer comme Devis Général'}</>}
+          </button>
+        )}
         {baseItems.length > 0 && (
           <>
             <div className="grid grid-cols-2 gap-3">
