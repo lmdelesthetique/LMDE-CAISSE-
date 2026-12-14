@@ -60,6 +60,7 @@ interface DevisData {
   notes: string | null;
   type_expedition: 'livraison' | 'retrait' | null;
   adresse_livraison: string | null;
+  is_general: boolean;
   client: { first_name: string; last_name: string } | null;
 }
 
@@ -93,6 +94,7 @@ export default function DevisClientPage() {
   const [err, setErr] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [expressCopyNumero, setExpressCopyNumero] = useState<string | null>(null);
   const [searchQ, setSearchQ] = useState('');
   const [showCatalog, setShowCatalog] = useState(false);
   const [catalogView, setCatalogView] = useState<'categories' | 'products'>('categories');
@@ -127,7 +129,8 @@ export default function DevisClientPage() {
           if (cl?.address) setDeliveryStreet(cl.address);
           if (cl?.city) setDeliveryCityPostal(cl.city);
         }
-        if (data.devis.client_response || ['livre', 'annule'].includes(data.devis.statut)) setSubmitted(true);
+        // General is never locked — always shows fresh for express ordering
+        if (!data.devis.is_general && (data.devis.client_response || ['livre', 'annule'].includes(data.devis.statut))) setSubmitted(true);
       })
       .catch(() => setErr('Impossible de charger le devis.'))
       .finally(() => setLoading(false));
@@ -239,7 +242,14 @@ export default function DevisClientPage() {
         alert(j.error ?? 'Une erreur est survenue, veuillez réessayer.');
         return;
       }
-      setSubmitted(true);
+      const resJson = await res.json();
+      if (resJson.is_general) {
+        // Express order from Général: show success but allow re-ordering
+        setExpressCopyNumero(resJson.copy_numero ?? null);
+        setSubmitted(true);
+      } else {
+        setSubmitted(true);
+      }
     } catch {
       alert('Erreur réseau, veuillez réessayer.');
     } finally {
@@ -273,22 +283,60 @@ export default function DevisClientPage() {
     </div>
   );
 
-  if (submitted) return (
-    <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
-      <div className="text-center max-w-sm">
-        <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
-          <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
+  if (submitted) {
+    const clientFirst = (() => { const f = devis?.client?.first_name?.trim() ?? ''; const l = devis?.client?.last_name?.trim() ?? ''; return (f && !/^\d+$/.test(f)) ? f : l || ''; })();
+    // General / express order: show success + allow re-ordering
+    if (devis?.is_general) return (
+      <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
+        <div className="text-center max-w-sm">
+          <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
+            <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Commande envoyée {clientFirst ? `, ${clientFirst}` : ''} !</h1>
+          {expressCopyNumero && <p className="text-sm font-semibold text-gray-700 mb-1">Référence : {expressCopyNumero}</p>}
+          <p className="text-gray-500 text-sm mb-6">
+            L&apos;équipe Le Monde de l&apos;Esthétique prépare votre commande. 💅
+          </p>
+          <button
+            onClick={() => {
+              // Reset to allow another order from the Général
+              setSubmitted(false);
+              setExpressCopyNumero(null);
+              setItems(originalItems);
+              setDeliveryMode('retrait');
+              setDeliveryStreet('');
+              setDeliveryCityPostal('');
+              setDeliveryPhone('');
+              setShowCatalog(false);
+              setSearchQ('');
+            }}
+            className="px-6 py-3 bg-[#B8960C] text-white rounded-2xl font-bold text-sm hover:opacity-90 transition-opacity"
+          >
+            🛒 Passer une nouvelle commande
+          </button>
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">Merci {(() => { const f = devis?.client?.first_name?.trim() ?? ''; const l = devis?.client?.last_name?.trim() ?? ''; return (f && !/^\d+$/.test(f)) ? f : l || ''; })()} !</h1>
-        <p className="text-gray-600 mb-1">Nous avons bien reçu votre réponse.</p>
-        <p className="text-sm text-gray-400 mt-2">
-          L&apos;équipe Le Monde de l&apos;Esthétique prépare votre commande et vous contactera très prochainement. 💅
-        </p>
       </div>
-    </div>
-  );
+    );
+    // Standard devis: permanent thank-you page
+    return (
+      <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
+        <div className="text-center max-w-sm">
+          <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
+            <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Merci {clientFirst} !</h1>
+          <p className="text-gray-600 mb-1">Nous avons bien reçu votre réponse.</p>
+          <p className="text-sm text-gray-400 mt-2">
+            L&apos;équipe Le Monde de l&apos;Esthétique prépare votre commande et vous contactera très prochainement. 💅
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FDF8F0]">
@@ -310,11 +358,20 @@ export default function DevisClientPage() {
 
       <div className="max-w-lg mx-auto px-4 py-5 pb-52">
         {/* Intro */}
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
-          <p className="text-sm text-amber-800 leading-relaxed">
-            Voici votre devis personnalisé. Vous pouvez <strong>retirer des produits</strong> ou en <strong>ajouter depuis notre catalogue</strong>, puis valider directement depuis cette page.
-          </p>
-        </div>
+        {devis?.is_general ? (
+          <div className="bg-[#B8960C]/10 border border-[#B8960C]/30 rounded-2xl p-4 mb-5">
+            <p className="text-sm font-bold text-[#8B6F0A] mb-1">📋 Votre commande habituelle</p>
+            <p className="text-sm text-[#8B6F0A]/80 leading-relaxed">
+              Retirez les produits dont vous n&apos;avez pas besoin ce mois-ci, puis validez. Cette page est toujours accessible pour passer une commande express.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
+            <p className="text-sm text-amber-800 leading-relaxed">
+              Voici votre devis personnalisé. Vous pouvez <strong>retirer des produits</strong> ou en <strong>ajouter depuis notre catalogue</strong>, puis valider directement depuis cette page.
+            </p>
+          </div>
+        )}
 
         {/* Next Budget Pro tier nudge */}
         {nextTier && gapToNextTier > 0 && gapToNextTier <= 80 && (

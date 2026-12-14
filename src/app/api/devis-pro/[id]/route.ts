@@ -414,6 +414,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     'date_reassort', 'relance_auto_sent_at',
     'created_by_employee_id',
     'badge',
+    'is_general',
   ];
 
   const patch: Record<string, any> = { updated_at: new Date().toISOString() };

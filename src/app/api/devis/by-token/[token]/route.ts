@@ -56,7 +56,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     .select(`
       id, numero, items, discount_pct, credit, total_ttc, client_pays, paye_total,
       free_shipping, statut, client_response, client_responded_at, notes,
-      type_expedition, adresse_livraison, client_id,
+      type_expedition, adresse_livraison, client_id, is_general,
       client:clients(first_name, last_name, address, city)
     `)
     .eq('client_token', token)
@@ -90,6 +90,126 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ devis, categories });
 }
 
+// Helper: generate a unique DEV-YYMM-RAND5 numero
+async function generateNumero(supabase: ReturnType<typeof createAdminClient>): Promise<string> {
+  const now = new Date();
+  const yy = now.getFullYear().toString().slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const rand = Math.floor(Math.random() * 90000) + 10000;
+    const candidate = `DEV-${yy}${mm}-${rand}`;
+    const { count } = await supabase.from('devis_pro').select('id', { count: 'exact', head: true }).eq('numero', candidate);
+    if (!count) return candidate;
+  }
+  return `DEV-${yy}${mm}-${Math.floor(Math.random() * 90000) + 10000}`;
+}
+
+// When client submits via the Général's permanent link:
+// — creates a copy devis with the client's chosen items
+// — notifies admin on the COPY
+// — the Général itself is never touched
+async function handleGeneralSubmit(
+  supabase: ReturnType<typeof createAdminClient>,
+  general: any,
+  body: any,
+): Promise<Response> {
+  const { randomBytes } = await import('crypto');
+  const response: 'accepted' | 'modified' = body.response ?? 'modified';
+  const submittedItems: any[] = Array.isArray(body.items) ? body.items : general.items ?? [];
+  const discountPct = Number(general.discount_pct) || 0;
+  const now = new Date();
+  const monthLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+  // Calculate totals from submitted items
+  const bonusItems = submittedItems.filter((i: any) => i.isBonus);
+  const baseItems = submittedItems.filter((i: any) => !i.isBonus);
+  const baseCatalogTotal = baseItems.reduce((s: number, i: any) => s + Number(i.price || 0) * Number(i.qty || 1), 0);
+  const rawBase = baseItems.reduce((s: number, i: any) => {
+    const d = Number(i.discountPct ?? 0);
+    return s + (Number(i.price) || 0) * (1 - d / 100) * (Number(i.qty) || 1);
+  }, 0);
+  const afterDiscount = Math.round(rawBase * (1 - discountPct / 100) * 100) / 100;
+  const TIERS = [
+    { min: 150, bonus: 15 }, { min: 200, bonus: 25 }, { min: 300, bonus: 40 },
+    { min: 400, bonus: 55 }, { min: 500, bonus: 70 }, { min: 600, bonus: 85 },
+    { min: 750, bonus: 110 }, { min: 1000, bonus: 150 }, { min: 1250, bonus: 190 },
+    { min: 1500, bonus: 225 }, { min: 2000, bonus: 290 }, { min: 2500, bonus: 350 },
+  ];
+  let newCredit = 0;
+  for (const t of TIERS) { if (baseCatalogTotal >= t.min) newCredit = t.bonus; }
+  const bonusTotal = bonusItems.reduce((s: number, i: any) => s + Number(i.price || 0) * Number(i.qty || 1), 0);
+  const bonusOverflow = Math.max(0, bonusTotal - newCredit);
+  const totalTtc = Math.round((afterDiscount + bonusTotal) * 100) / 100;
+  const clientPays = Math.max(0, Math.round((afterDiscount + bonusOverflow) * 100) / 100);
+
+  const newToken = randomBytes(20).toString('hex');
+  const numero = await generateNumero(supabase);
+
+  const copyPatch: Record<string, any> = {
+    statut: response === 'accepted' ? 'client_valide' : 'client_modifie',
+    client_response: response,
+    client_responded_at: now.toISOString(),
+    sent_at: now.toISOString(),
+    items: submittedItems,
+    notes: `Commande du mois de ${monthLabel} (depuis Général ${general.numero ?? ''})`.trim(),
+    is_general: false,
+  };
+  if (body.delivery_mode === 'livraison' || body.delivery_mode === 'retrait') {
+    copyPatch.type_expedition = body.delivery_mode;
+    copyPatch.adresse_livraison = body.delivery_mode === 'livraison' ? (body.delivery_address ?? null) : null;
+  }
+  if (body.delivery_mode === 'livraison' && general.client_id) {
+    const clientUpdate: Record<string, string> = {};
+    if (body.delivery_street) clientUpdate.address = body.delivery_street;
+    if (body.delivery_city_postal) clientUpdate.city = body.delivery_city_postal;
+    if (Object.keys(clientUpdate).length > 0) {
+      supabase.from('clients').update(clientUpdate).eq('id', general.client_id).then(() => {});
+    }
+  }
+
+  const { data: copy, error: copyErr } = await supabase.from('devis_pro').insert({
+    client_id: general.client_id,
+    client_token: newToken,
+    numero,
+    discount_pct: discountPct,
+    credit: newCredit,
+    total_ttc: totalTtc,
+    client_pays: clientPays,
+    free_shipping: general.free_shipping ?? false,
+    ...copyPatch,
+  }).select('id, numero, client_pays').single();
+
+  if (copyErr || !copy) {
+    console.error('[by-token general] copy insert error:', copyErr?.message);
+    return NextResponse.json({ error: 'Impossible de créer votre commande. Réessayez.' }, { status: 500 });
+  }
+
+  // Push notification to admin
+  try {
+    if (process.env.VAPID_PRIVATE_KEY && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_SUBJECT) {
+      const webpush = (await import('web-push')).default;
+      webpush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+      const { data: adminSubs } = await supabase.from('push_subscriptions').select('endpoint, p256dh, auth').eq('is_admin', true);
+      const clientObj = Array.isArray(general.client) ? general.client[0] : general.client;
+      const clientName = `${clientObj?.first_name ?? ''} ${clientObj?.last_name ?? ''}`.trim() || 'Une cliente';
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lmdecaisse.com';
+      const payload = JSON.stringify({
+        title: `🛒 Commande express — ${clientName}`,
+        body: `${copy.numero} · ${(copy.client_pays ?? 0).toFixed(2)} €`,
+        url: `${siteUrl}/devis-pro`,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+      });
+      for (const sub of adminSubs ?? []) {
+        try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload); }
+        catch { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); }
+      }
+    }
+  } catch (e: any) { console.warn('[by-token general] push failed:', e.message); }
+
+  return NextResponse.json({ ok: true, is_general: true, copy_numero: copy.numero });
+}
+
 // PATCH /api/devis/by-token/[token] — client submits their response
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const { token } = await params;
@@ -100,11 +220,16 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const { data: devis } = await supabase
     .from('devis_pro')
-    .select('id, numero, statut, discount_pct, credit, client_pays, client_response, client_id, client:clients(first_name, last_name)')
+    .select('id, numero, statut, discount_pct, credit, client_pays, client_response, client_id, is_general, client:clients(first_name, last_name)')
     .eq('client_token', token)
     .maybeSingle();
 
   if (!devis) return NextResponse.json({ error: 'Devis introuvable' }, { status: 404 });
+
+  // ── GÉNÉRAL flow: create a copy instead of modifying the template ──────────
+  if ((devis as any).is_general) {
+    return handleGeneralSubmit(supabase, devis, body);
+  }
 
   // Already responded — idempotent, return OK
   if ((devis as any).client_response) return NextResponse.json({ ok: true });

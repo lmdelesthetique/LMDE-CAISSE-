@@ -70,6 +70,7 @@ interface DevisPro {
   created_by_employee_id?: string | null;
   created_by?: { id: string; first_name: string; last_name: string; avatar_initials?: string } | null;
   badge?: string | null;
+  is_general?: boolean;
   client?: {
     id: string;
     firstName: string;
@@ -210,7 +211,8 @@ function RelanceSection({
               <p className="text-sm font-700 text-foreground truncate">
                 {d.client?.firstName} {d.client?.lastName}
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap">
+                {d.is_general && <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-800 bg-amber-100 text-amber-700 border border-amber-200">📌 GÉNÉRAL</span>}
                 {d.numero ?? '—'} · {d.items.length} art. · {(d as any).client_pays != null ? `${Number((d as any).client_pays).toFixed(2)} €` : ''}
                 {d.created_by && <span className="ml-1 text-violet-600">· {d.created_by.first_name}</span>}
               </p>
@@ -315,6 +317,7 @@ export default function DevisProPage() {
   const [confirmAnnuler, setConfirmAnnuler] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingDevis, setDeletingDevis] = useState(false);
+  const [generatingCopy, setGeneratingCopy] = useState(false);
   const [notesDevis, setNotesDevis] = useState('');
   const [savingNotesDevis, setSavingNotesDevis] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
@@ -611,6 +614,43 @@ export default function DevisProPage() {
       toast.error(e.message);
     } finally {
       setDeletingDevis(false);
+    }
+  };
+
+  // ── Generate monthly copy from a Général ────────────────────────────────────
+  const generateCopyFromGeneral = async (devis: DevisPro) => {
+    setGeneratingCopy(true);
+    try {
+      const now = new Date();
+      const monthLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      const res = await fetch('/api/devis-pro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: devis.client_id,
+          items: devis.items,
+          discount_pct: devis.discount_pct,
+          credit: devis.credit,
+          total_ttc: devis.total_ttc,
+          client_pays: devis.client_pays,
+          free_shipping: devis.free_shipping,
+          type_expedition: devis.type_expedition,
+          notes: `Commande du mois de ${monthLabel}`,
+          badge: devis.badge ?? null,
+          created_by_employee_id: devis.created_by_employee_id ?? null,
+          is_general: false,
+        }),
+      });
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      const copy = json.devis;
+      setDevisList(prev => [copy, ...prev]);
+      setSelected(copy);
+      toast.success(`Commande ${copy.numero} créée depuis le Général`);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setGeneratingCopy(false);
     }
   };
 
@@ -1947,7 +1987,8 @@ export default function DevisProPage() {
                   <h2 className="text-base font-800 text-foreground">
                     {selected.client?.firstName} {selected.client?.lastName}
                   </h2>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap">
+                    {selected.is_general && <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-800 bg-amber-100 text-amber-700 border border-amber-200">📌 DEVIS GÉNÉRAL</span>}
                     {selected.numero ?? '—'} · {fmtDate(selected.created_at)}
                     {selected.created_by && (
                       <span className="ml-2 px-1.5 py-0.5 bg-violet-50 text-violet-700 rounded-full text-[10px] font-700">
@@ -2835,6 +2876,55 @@ export default function DevisProPage() {
                 }
               </button>
             )}
+            {/* ── Général controls ── */}
+            <div className="mt-3 pt-3 border-t border-border">
+              <button
+                onClick={async () => {
+                  const res = await fetch(`/api/devis-pro/${selected.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_general: !selected.is_general }),
+                  });
+                  const j = await res.json();
+                  if (j.error) { toast.error(j.error); return; }
+                  const updated = { ...selected, is_general: !selected.is_general };
+                  setDevisList(prev => prev.map(d => d.id === selected.id ? updated : d));
+                  setSelected(updated);
+                  toast.success(selected.is_general ? 'Statut Général retiré' : '📌 Devis marqué comme Général');
+                }}
+                className={`w-full py-2 text-xs font-700 rounded-xl border transition-colors ${selected.is_general ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-border text-muted-foreground hover:bg-muted'}`}
+              >
+                {selected.is_general ? '📌 Retirer le statut Général' : '📌 Marquer comme Devis Général'}
+              </button>
+              {selected.is_general && (
+                <button
+                  onClick={() => generateCopyFromGeneral(selected)}
+                  disabled={generatingCopy}
+                  className="w-full mt-2 py-2.5 text-xs font-700 bg-primary text-primary-foreground rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {generatingCopy
+                    ? <><Icon name="ArrowPathIcon" size={13} className="animate-spin" />Génération…</>
+                    : <><Icon name="DocumentDuplicateIcon" size={13} />📋 Générer une commande maintenant</>
+                  }
+                </button>
+              )}
+              {selected.is_general && selected.client_token && (
+                <div className="mt-2 p-2.5 bg-muted/50 rounded-xl">
+                  <p className="text-[10px] font-700 text-muted-foreground mb-1">🔗 Lien express permanent (cliente)</p>
+                  <div className="flex items-center gap-2">
+                    <code className="text-[10px] text-foreground truncate flex-1">
+                      {typeof window !== 'undefined' ? `${window.location.origin}/devis/${selected.client_token}` : `/devis/${selected.client_token}`}
+                    </code>
+                    <button
+                      onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/devis/${selected.client_token}`); toast.success('Lien copié'); }}
+                      className="shrink-0 p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                    >
+                      <Icon name="ClipboardDocumentIcon" size={13} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
             {selected.statut !== 'annule' && selected.statut !== 'livre' && (
               confirmAnnuler ? (
                 <div className="mt-2 flex gap-2">
