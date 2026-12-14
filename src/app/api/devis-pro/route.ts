@@ -23,6 +23,9 @@ export async function GET(req: NextRequest) {
 
   if (statut && statut !== 'tous') query = query.eq('statut', statut);
   if (clientId) query = query.eq('client_id', clientId);
+  const isGeneral = searchParams.get('is_general');
+  if (isGeneral === 'true') query = query.eq('is_general', true);
+  else if (isGeneral === 'false') query = query.eq('is_general', false);
 
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

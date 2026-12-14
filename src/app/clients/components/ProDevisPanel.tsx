@@ -791,11 +791,11 @@ export default function ProDevisPanel({
 
   useEffect(() => {
     setLoading(true);
-    // Load pro profile + check for existing Général in parallel
+    // Load pro profile + Général in parallel (Général fetched with dedicated filter, never missed)
     Promise.all([
       fetch(`/api/clients/${client.id}/pro-profile`).then(r => r.json()),
-      fetch(`/api/devis-pro?client_id=${client.id}&limit=50`).then(r => r.json()),
-    ]).then(([{ profile }, { devis: allDevis }]) => {
+      fetch(`/api/devis-pro?client_id=${client.id}&is_general=true&limit=1`).then(r => r.json()),
+    ]).then(([{ profile }, { devis: generalDevis }]) => {
         const lsKey = `beautypos_devis_${client.id}`;
         const lsRaw = typeof window !== 'undefined' ? localStorage.getItem(lsKey) : null;
         const lsData = lsRaw ? JSON.parse(lsRaw) : null;
@@ -806,8 +806,8 @@ export default function ProDevisPanel({
         if (Array.isArray(reassort)) setItems(reassort.map((i: any) => ({ isBonus: false, ...i })));
         if (Array.isArray(history)) setDevisHistory(history);
 
-        // Find the client's Général devis if any
-        const general = Array.isArray(allDevis) ? allDevis.find((d: any) => d.is_general) : null;
+        // Always find Général via dedicated query — never missed regardless of devis count
+        const general = Array.isArray(generalDevis) && generalDevis.length > 0 ? generalDevis[0] : null;
         setClientGeneral(general ?? null);
       })
       .catch(() => {
