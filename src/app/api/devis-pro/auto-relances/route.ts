@@ -32,14 +32,14 @@ export async function GET(req: NextRequest) {
   const cutoff = new Date(Date.now() - 25 * 24 * 3600 * 1000).toISOString();
 
   if (!send) {
-    // Preview only — count due relances
+    // Preview only — count due relances (regular + généraux)
     const { data, error } = await supabase
       .from('devis_pro')
-      .select('id, numero, date_reassort, relance_auto_sent_at, client:clients(first_name, last_name, phone, whatsapp)')
-      .in('statut', ['envoye', 'brouillon'])
+      .select('id, numero, date_reassort, relance_auto_sent_at, is_general, client:clients(first_name, last_name, phone, whatsapp)')
       .lte('date_reassort', today)
       .not('date_reassort', 'is', null)
-      .or(`relance_auto_sent_at.is.null,relance_auto_sent_at.lt.${cutoff}`);
+      .or(`relance_auto_sent_at.is.null,relance_auto_sent_at.lt.${cutoff}`)
+      .or('is_general.eq.true,statut.in.(envoye,brouillon)');
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ due: data?.length ?? 0, devis: data ?? [] });
   }

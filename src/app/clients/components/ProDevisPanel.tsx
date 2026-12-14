@@ -751,6 +751,7 @@ export default function ProDevisPanel({
 }) {
   const [items, setItems] = useState<ReassortItem[]>([]);
   const [devisHistory, setDevisHistory] = useState<any[]>([]);
+  const [clientGeneral, setClientGeneral] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
@@ -789,10 +790,11 @@ export default function ProDevisPanel({
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/clients/${client.id}/pro-profile`)
-      .then((r) => r.json())
-      .then(({ profile }) => {
-        // Prefer Supabase data if migration has been run, else fall back to localStorage
+    // Load pro profile + check for existing Général in parallel
+    Promise.all([
+      fetch(`/api/clients/${client.id}/pro-profile`).then(r => r.json()),
+      fetch(`/api/devis-pro?client_id=${client.id}&limit=50`).then(r => r.json()),
+    ]).then(([{ profile }, { devis: allDevis }]) => {
         const lsKey = `beautypos_devis_${client.id}`;
         const lsRaw = typeof window !== 'undefined' ? localStorage.getItem(lsKey) : null;
         const lsData = lsRaw ? JSON.parse(lsRaw) : null;
@@ -802,6 +804,10 @@ export default function ProDevisPanel({
 
         if (Array.isArray(reassort)) setItems(reassort.map((i: any) => ({ isBonus: false, ...i })));
         if (Array.isArray(history)) setDevisHistory(history);
+
+        // Find the client's Général devis if any
+        const general = Array.isArray(allDevis) ? allDevis.find((d: any) => d.is_general) : null;
+        setClientGeneral(general ?? null);
       })
       .catch(() => {
         // If Supabase fetch fails, load from localStorage
@@ -1823,6 +1829,48 @@ export default function ProDevisPanel({
           <Icon name="SparklesIcon" size={15} />Présenter le concept LMDE Pro à la cliente
         </button>
       </div>
+
+      {/* ── DEVIS GÉNÉRAL ───────────────────────────────────────────────────────── */}
+      {clientGeneral && (
+        <div className="border-2 border-amber-300 bg-amber-50/60 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-amber-200 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-base">📌</span>
+              <div>
+                <h3 className="text-xs font-800 text-amber-800">DEVIS GÉNÉRAL</h3>
+                <p className="text-[10px] text-amber-600">{clientGeneral.numero} · {(clientGeneral.items ?? []).filter((i: any) => !i.isBonus).length} produits · {Number(clientGeneral.client_pays ?? 0).toFixed(2)} €</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {clientGeneral.client_token && (
+                <button
+                  onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/devis/${clientGeneral.client_token}`); }}
+                  className="px-2 py-1 bg-amber-100 border border-amber-200 text-amber-700 rounded-lg text-[10px] font-700 hover:bg-amber-200 transition-colors"
+                  title="Copier le lien express permanent"
+                >
+                  🔗 Lien
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (items.length > 0 && !confirm('Charger le Devis Général ? Le devis actuel sera remplacé.')) return;
+                  setItems((clientGeneral.items ?? []).map((i: any) => ({ ...i })));
+                  setDiscountPct(clientGeneral.discount_pct ?? 0);
+                }}
+                className="px-2.5 py-1 bg-amber-500 text-white rounded-lg text-[10px] font-800 hover:bg-amber-600 transition-colors"
+              >
+                Charger
+              </button>
+            </div>
+          </div>
+          {clientGeneral.date_reassort && (
+            <div className="px-4 py-2 text-[10px] text-amber-700">
+              📅 Prochain envoi auto : {new Date(clientGeneral.date_reassort).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}
+              {clientGeneral.relance_auto_sent_at && <span className="ml-2 text-emerald-600">· Dernière copie envoyée le {new Date(clientGeneral.relance_auto_sent_at).toLocaleDateString('fr-FR')}</span>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── HISTORIQUE DES DEVIS ARCHIVÉS ────────────────────────────────────────── */}
       {devisHistory.length > 0 && (

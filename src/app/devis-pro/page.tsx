@@ -528,7 +528,9 @@ export default function DevisProPage() {
         d.items.some((i) => i.name.toLowerCase().includes(q))
       );
     }
-    if (badgeFilter) {
+    if (badgeFilter === '__general__') {
+      list = list.filter((d) => d.is_general === true);
+    } else if (badgeFilter) {
       list = list.filter((d) => d.badge === badgeFilter);
     }
     return list;
@@ -1634,6 +1636,12 @@ export default function DevisProPage() {
                   {b.emoji} {b.label}
                 </button>
               ))}
+              <button
+                onClick={() => setBadgeFilter(badgeFilter === '__general__' ? null : '__general__')}
+                className={`text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${badgeFilter === '__general__' ? 'bg-amber-100 text-amber-700' : 'text-muted-foreground hover:bg-muted'}`}
+              >
+                📌 Général
+              </button>
             </div>
             {badgeFilter && (
               <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
