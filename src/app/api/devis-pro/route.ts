@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
     created_at: body.created_at ?? new Date().toISOString(),
     created_by_employee_id: body.created_by_employee_id ?? null,
     badge: clientBadge,
+    is_general: body.is_general ?? false,
   };
 
   const { data, error } = await supabase.from('devis_pro').insert(payload).select().single();
