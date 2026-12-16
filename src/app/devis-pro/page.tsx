@@ -2206,8 +2206,8 @@ export default function DevisProPage() {
               );
             })()}
 
-            {/* Lien client panel (shown after link generated) */}
-            {clientLink && selected.client_token && clientLink.includes(selected.client_token) && (
+            {/* Lien client panel (hidden for Généraux — their link is shown below in Général controls) */}
+            {clientLink && selected.client_token && clientLink.includes(selected.client_token) && !selected.is_general && (
               <div className="mx-5 mt-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
                 <p className="text-xs font-semibold text-blue-700 mb-2">🔗 Lien client généré</p>
                 <div className="flex gap-2">
@@ -2947,18 +2947,35 @@ export default function DevisProPage() {
                 </button>
               )}
               {selected.is_general && selected.client_token && (
-                <div className="mt-2 p-2.5 bg-muted/50 rounded-xl">
-                  <p className="text-[10px] font-700 text-muted-foreground mb-1">🔗 Lien express permanent (cliente)</p>
-                  <div className="flex items-center gap-2">
-                    <code className="text-[10px] text-foreground truncate flex-1">
+                <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-xl">
+                  <p className="text-[10px] font-700 text-amber-700 mb-2">🔗 Lien express permanent (cliente)</p>
+                  <div className="flex items-center gap-2 mb-2">
+                    <code className="text-[10px] text-foreground truncate flex-1 bg-white border border-amber-200 rounded-lg px-2 py-1.5">
                       {typeof window !== 'undefined' ? `${window.location.origin}/devis/${selected.client_token}` : `/devis/${selected.client_token}`}
                     </code>
                     <button
                       onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/devis/${selected.client_token}`); toast.success('Lien copié'); }}
-                      className="shrink-0 p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                      className="shrink-0 p-1.5 rounded-lg hover:bg-amber-100 text-amber-600"
                     >
                       <Icon name="ClipboardDocumentIcon" size={13} />
                     </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => { const u = `${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/devis/${selected.client_token}`; sendWhatsAppWithLink(selected, u); }}
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-green-500 text-white text-xs font-700 hover:bg-green-600 transition-colors flex items-center justify-center gap-1"
+                    >
+                      <Icon name="ChatBubbleLeftEllipsisIcon" size={13} />WhatsApp
+                    </button>
+                    {selected.client?.email ? (
+                      <button
+                        onClick={() => { const u = `${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/devis/${selected.client_token}`; sendEmailLink(selected, u); }}
+                        disabled={sendingEmail}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-700 hover:bg-blue-600 disabled:opacity-50 transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Icon name="EnvelopeIcon" size={13} />{sendingEmail ? '...' : 'Mail'}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )}
