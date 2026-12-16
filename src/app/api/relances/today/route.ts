@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
     .from('devis_pro')
     .select(`
       id, numero, date_reassort, statut, items, client_token, client_pays, created_at,
+      is_general, client_id,
       client:clients(id, first_name, last_name, phone, whatsapp, email)
     `)
     .not('date_reassort', 'is', null)
@@ -82,6 +83,29 @@ export async function GET(req: NextRequest) {
 
   if (devisErr) return NextResponse.json({ error: devisErr.message, debug: dbg }, { status: 500 });
   dbg.devis_count = (devisList ?? []).length;
+
+  // For Généraux: find the most recent monthly copy (created by cron) to use its link
+  // instead of the Général's permanent link (avoids creating duplicate copies)
+  const generalClientIds = (devisList ?? [])
+    .filter((d: any) => d.is_general)
+    .map((d: any) => d.client_id)
+    .filter(Boolean);
+
+  const copiesByClientId: Record<string, any> = {};
+  if (generalClientIds.length > 0) {
+    const since35 = addDays(today, -35);
+    const { data: copies } = await supabase
+      .from('devis_pro')
+      .select('id, client_id, client_token, statut, created_at')
+      .in('client_id', generalClientIds)
+      .eq('is_general', false)
+      .in('statut', ['envoye', 'client_modifie'])
+      .gte('created_at', since35)
+      .order('created_at', { ascending: false });
+    for (const c of copies ?? []) {
+      if (!copiesByClientId[c.client_id]) copiesByClientId[c.client_id] = c;
+    }
+  }
 
   const devisIds = (devisList ?? []).map((d: any) => d.id);
 
@@ -129,9 +153,11 @@ export async function GET(req: NextRequest) {
         .map((i: any) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`)
         .join(', ') || '—';
       const montant = devis.client_pays ? `${Number(devis.client_pays).toFixed(2)} €` : '—';
-      // Ensure a client_token exists (auto-generate if missing)
-      let clientToken = devis.client_token;
-      if (!clientToken) {
+      // For Généraux: use the monthly copy's link so the client validates that copy
+      // (not the Général's permanent link which would create a duplicate copy)
+      const monthCopy = (devis as any).is_general ? copiesByClientId[(devis as any).client_id] : null;
+      let clientToken = monthCopy?.client_token ?? devis.client_token;
+      if (!clientToken && !monthCopy) {
         try { clientToken = await ensureClientToken(supabase, devis.id); } catch { /* non-blocking */ }
       }
       const lienFiche = clientToken ? `${SITE_URL}/devis/${clientToken}` : SITE_URL;
