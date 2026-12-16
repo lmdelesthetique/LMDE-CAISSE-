@@ -2048,8 +2048,8 @@ export default function DevisProPage() {
                     Modifier
                   </button>
                 )}
-                {/* Lien client interactif */}
-                {!['livre', 'annule'].includes(selected.statut) && (
+                {/* Lien client interactif — masqué pour Généraux (lien déjà dans section amber ci-dessous) */}
+                {!['livre', 'annule'].includes(selected.statut) && !selected.is_general && (
                   <button
                     onClick={async () => {
                       if (selected.client_token) {
