@@ -500,7 +500,6 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
     return () => document.removeEventListener('mousedown', h);
   }, [setShowResults]);
 
-  // Reset selection when query changes
   useEffect(() => { setSelected(new Map()); }, [query]);
 
   const ring = variant === 'pink' ? 'focus-within:ring-pink-300' : 'focus-within:ring-[#B8960C]/40';
@@ -534,59 +533,49 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
           placeholder={placeholder} className="flex-1 text-sm outline-none bg-transparent" />
         {searching && <Icon name="ArrowPathIcon" size={14} className="animate-spin text-muted-foreground shrink-0" />}
       </div>
+
+      {/* Dropdown — product list only, no add button inside to avoid being hidden behind sticky footer */}
       {showResults && results.length > 0 && (
-        <div className="absolute top-full left-0 z-50 mt-1 bg-white border border-border rounded-xl shadow-xl flex flex-col" style={{ width: 'max(100%, 420px)', maxHeight: '540px' }}>
-          <div className="overflow-y-auto flex-1" style={{ maxHeight: selected.size > 0 ? '460px' : '540px' }}>
-            {results.map((p) => {
-              const isSelected = selected.has(p.id);
-              return (
-                <div key={p.id}
-                  onClick={() => toggleSelect(p)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors text-left border-b border-border/40 last:border-0 ${isSelected ? (variant === 'pink' ? 'bg-pink-50' : 'bg-[#FDF8E7]') : hover}`}>
-                  {/* Checkbox */}
-                  <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? checkBg : 'border-gray-300 bg-white'}`}>
-                    {isSelected && (
-                      <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                  </div>
-                  {p.imageUrl ? (
-                    <img src={p.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0 border border-border" />
-                  ) : (
-                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                      <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
-                    </div>
+        <div className="absolute top-full left-0 z-50 mt-1 bg-white border border-border rounded-xl shadow-xl overflow-hidden" style={{ width: 'max(100%, 420px)', maxHeight: '380px', overflowY: 'auto' }}>
+          {results.map((p) => {
+            const isSelected = selected.has(p.id);
+            return (
+              <div key={p.id}
+                onClick={() => toggleSelect(p)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors text-left border-b border-border/40 last:border-0 ${isSelected ? (variant === 'pink' ? 'bg-pink-50' : 'bg-[#FDF8E7]') : hover}`}>
+                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? checkBg : 'border-gray-300 bg-white'}`}>
+                  {isSelected && (
+                    <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
                   )}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-500 text-foreground truncate">{p.name}</p>
-                    <p className="text-[11px] text-muted-foreground">{p.ref} · {p.sellPrice.toFixed(2)} €</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {p.stock <= 0 ? (
-                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">Rupture</span>
-                    ) : p.stock <= 3 ? (
-                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{p.stock} en stock</span>
-                    ) : (
-                      <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">{p.stock} en stock</span>
-                    )}
-                  </div>
                 </div>
-              );
-            })}
-          </div>
-          {/* Sticky add button */}
-          {selected.size > 0 ? (
-            <div className="border-t border-border p-2.5">
-              <button onClick={addSelected}
-                className={`w-full py-2.5 rounded-xl ${accentBg} text-white font-700 text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity`}>
-                <Icon name="PlusCircleIcon" size={16} className="text-white" />
-                Ajouter {selected.size} produit{selected.size > 1 ? 's' : ''} au devis
-              </button>
-            </div>
-          ) : (
-            <div className={`border-t border-border/40 px-3 py-1.5 text-center text-[11px] ${accentText} font-500`}>
-              Cliquez sur les produits pour les sélectionner
+                {p.imageUrl ? (
+                  <img src={p.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0 border border-border" />
+                ) : (
+                  <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                    <Icon name="PhotoIcon" size={16} className="text-muted-foreground" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-500 text-foreground truncate">{p.name}</p>
+                  <p className="text-[11px] text-muted-foreground">{p.ref} · {p.sellPrice.toFixed(2)} €</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {p.stock <= 0 ? (
+                    <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">Rupture</span>
+                  ) : p.stock <= 3 ? (
+                    <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">{p.stock} dispo</span>
+                  ) : (
+                    <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">{p.stock} dispo</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {selected.size === 0 && (
+            <div className={`px-3 py-2 text-center text-[11px] ${accentText} font-500 border-t border-border/40`}>
+              Cochez les produits puis cliquez Ajouter
             </div>
           )}
         </div>
@@ -595,6 +584,15 @@ function ProductSearchBox({ placeholder, onAdd, variant = 'gold' }: {
         <div className="absolute top-full left-0 z-50 mt-1 bg-white border border-border rounded-xl shadow-xl px-4 py-3 text-center text-sm text-muted-foreground" style={{ width: 'max(100%, 420px)' }}>
           Aucun produit trouvé
         </div>
+      )}
+
+      {/* Add button — OUTSIDE the dropdown, always visible in document flow */}
+      {selected.size > 0 && (
+        <button onClick={addSelected}
+          className={`mt-2 w-full py-2.5 rounded-xl ${accentBg} text-white font-700 text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity`}>
+          <Icon name="PlusCircleIcon" size={16} className="text-white" />
+          Ajouter {selected.size} produit{selected.size > 1 ? 's' : ''} au devis
+        </button>
       )}
     </div>
   );
