@@ -246,6 +246,15 @@ function RelanceSection({
   );
 }
 
+function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr.buffer;
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function DevisProPage() {
@@ -497,6 +506,27 @@ export default function DevisProPage() {
     const id = setInterval(() => { fetchDevis(); }, 45_000);
     return () => clearInterval(id);
   }, [fetchDevis]);
+
+  // ── Silently refresh admin push subscription on page load ───────────────────
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    (async () => {
+      try {
+        const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+        if (!vapidKey) return;
+        const reg = await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        const sub = existing ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(vapidKey) });
+        const json = sub.toJSON();
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, isAdmin: true }),
+        });
+      } catch { /* non-blocking */ }
+    })();
+  }, []);
 
   // ── Top products ────────────────────────────────────────────────────────────
   const topProducts = useMemo(() => {
@@ -1862,10 +1892,10 @@ export default function DevisProPage() {
             </div>
           ) : (
             (() => {
-              // Count how many devis each client has in the FULL list (not just filtered)
+              // Count non-cancelled devis per client (annulé excluded)
               const clientDevisCount: Record<string, number> = {};
               for (const d of devisList) {
-                if (d.client_id) clientDevisCount[d.client_id] = (clientDevisCount[d.client_id] ?? 0) + 1;
+                if (d.client_id && d.statut !== 'annule') clientDevisCount[d.client_id] = (clientDevisCount[d.client_id] ?? 0) + 1;
               }
               return filtered.map((devis) => {
               const badge = statutBadge(devis.statut);
