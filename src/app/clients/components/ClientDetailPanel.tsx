@@ -623,6 +623,14 @@ export default function ClientDetailPanel({
     onNotesUpdated(notes.filter((n) => n.id !== id));
   };
 
+  const [taggingPro, setTaggingPro] = useState(false);
+  const handleTagAsPro = async () => {
+    setTaggingPro(true);
+    const updated = await clientService.update(client.id, { clientType: 'professionnel' as any });
+    if (updated) { onClientUpdated(updated); setHasProData(true); }
+    setTaggingPro(false);
+  };
+
   const handleSaveDiscount = async () => {
     setSavingDiscount(true);
     const updated = await clientService.update(client.id, {
@@ -786,6 +794,16 @@ export default function ClientDetailPanel({
               <h2 className="text-[17px] font-700 text-foreground">{client.fullName}</h2>
               <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${tier.color}`}>{tier.label}</span>
               <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${typeCfg.color}`}>{typeCfg.label}</span>
+              {client.clientType !== 'professionnel' && (
+                <button
+                  onClick={handleTagAsPro}
+                  disabled={taggingPro}
+                  className="text-[10px] font-700 px-2 py-0.5 rounded-full border border-indigo-300 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors disabled:opacity-50"
+                  title="Tagger cette cliente comme Pro"
+                >
+                  {taggingPro ? '…' : '+ Pro'}
+                </button>
+              )}
               {hasProData && proProfile.statut_commercial && (() => {
                 const sc = STATUT_COMMERCIAL_CONFIG[proProfile.statut_commercial] ?? STATUT_COMMERCIAL_CONFIG.prospect;
                 return <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${sc.color}`}>{sc.label}</span>;
