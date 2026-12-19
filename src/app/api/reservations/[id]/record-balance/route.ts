@@ -93,7 +93,14 @@ export async function POST(
 
   // STEP 1: Deduct stock FIRST (before marking complete)
   const stockErrors: string[] = [];
-  if (existing.reservation_status !== 'completed' && Array.isArray(existing.items)) {
+  // Idempotency: check if stock was already deducted for this reservation (protects against double-click race)
+  const { data: alreadyDeducted } = await supabase
+    .from('stock_movements_log')
+    .select('id')
+    .eq('source', 'reservation')
+    .eq('reference', reservationRef)
+    .limit(1);
+  if (existing.reservation_status !== 'completed' && !alreadyDeducted?.length && Array.isArray(existing.items)) {
     const stockItems = (existing.items as any[])
       .filter((item: any) => item.productId || item.product_id)
       .map((item: any) => ({

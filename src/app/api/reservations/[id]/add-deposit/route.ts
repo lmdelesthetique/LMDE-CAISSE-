@@ -103,6 +103,16 @@ export async function POST(
   // Deduct stock when auto-completing (deposits covered full amount) — only if not already completed
   if (isNowFullyPaid && !wasAlreadyCompleted && Array.isArray(existing.items)) {
     const reservationRef = existing.reservation_number || id;
+    // Idempotency: skip if stock was already deducted (protects against double-click race)
+    const { data: alreadyDeducted } = await supabase
+      .from('stock_movements_log')
+      .select('id')
+      .eq('source', 'reservation')
+      .eq('reference', reservationRef)
+      .limit(1);
+    if (alreadyDeducted?.length) {
+      return NextResponse.json(data);
+    }
     const deductWithLog = async (productId: string, productName: string, qty: number) => {
       const { data: prod } = await supabase
         .from('products')

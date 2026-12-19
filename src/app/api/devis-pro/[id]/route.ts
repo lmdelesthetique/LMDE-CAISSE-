@@ -59,16 +59,18 @@ async function deductStockForDevis(supabase: ReturnType<typeof createAdminClient
       .select('id');
 
     if (!updated?.length) {
-      // Concurrent modification — retry with fresh read
+      // Concurrent modification — retry once with fresh read + optimistic lock
       const { data: fresh } = await supabase.from('products').select('id, name, stock').eq('id', productId).maybeSingle();
       if (!fresh) continue;
       stockBefore = Number(fresh.stock) || 0;
       stockAfter = Math.max(0, stockBefore - qty);
-      const { error: retryErr } = await supabase.from('products')
+      const { data: retried, error: retryErr } = await supabase.from('products')
         .update({ stock: stockAfter, updated_at: new Date().toISOString() })
-        .eq('id', productId);
-      if (retryErr) {
-        console.error(`[devis-pro] stock update retry failed for ${fresh.name}:`, retryErr.message);
+        .eq('id', productId)
+        .eq('stock', stockBefore)
+        .select('id');
+      if (retryErr || !retried?.length) {
+        console.error(`[devis-pro] stock update retry failed for ${fresh.name}:`, retryErr?.message ?? 'concurrent write');
         continue;
       }
     }

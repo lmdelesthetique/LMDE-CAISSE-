@@ -63,6 +63,15 @@ async function deductStockForDevis(
   const devisRef = devis.numero || devis.id;
   const items: any[] = Array.isArray(devis.items) ? devis.items : [];
 
+  // Idempotency: skip if another concurrent repair run already processed this devis
+  const { data: alreadyDeducted } = await supabase
+    .from('stock_movements_log')
+    .select('id')
+    .eq('source', 'devis_pro')
+    .eq('reference', devisRef)
+    .limit(1);
+  if (alreadyDeducted?.length) return { repaired: 0, errors: [] };
+
   for (const item of items) {
     const isCustom = String(item.id || '').startsWith('custom-');
     if (isCustom) continue;
@@ -93,10 +102,12 @@ async function deductStockForDevis(
         if (!fresh) { errors.push(`Produit introuvable au retry: ${productId}`); continue; }
         stockBefore = Number(fresh.stock) || 0;
         stockAfter = Math.max(0, stockBefore - qty);
-        const { error: retryErr } = await supabase.from('products')
+        const { data: retried, error: retryErr } = await supabase.from('products')
           .update({ stock: stockAfter, updated_at: new Date().toISOString() })
-          .eq('id', productId);
-        if (retryErr) { errors.push(`Stock update failed: ${productId} — ${retryErr.message}`); continue; }
+          .eq('id', productId)
+          .eq('stock', stockBefore)
+          .select('id');
+        if (retryErr || !retried?.length) { errors.push(`Stock update failed: ${productId} — ${retryErr?.message ?? 'concurrent write'}`); continue; }
       }
 
       await syncColorStocksToTotal(supabase, productId, stockAfter);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { syncColorStocksToTotal } from '@/lib/utils/syncColorStock';
 
 interface ProductInput {
   id: string;
@@ -118,6 +119,7 @@ export async function POST(
         .from('products')
         .update({ stock: stockAfter, updated_at: new Date().toISOString() })
         .eq('id', p.id);
+      await syncColorStocksToTotal(supabase, p.id, stockAfter);
 
       // Log stock movement (NOT counted in CA — type=ambassadrice)
       await supabase.from('stock_movements_log').insert({
