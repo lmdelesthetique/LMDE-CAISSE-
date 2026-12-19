@@ -788,6 +788,7 @@ export default function ProDevisPanel({
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [latestCopie, setLatestCopie] = useState<any | null>(null);
   const [resendingLink, setResendingLink] = useState(false);
+  const [dbDevisHistory, setDbDevisHistory] = useState<any[]>([]);
 
   useEffect(() => {
     setLoading(true);
@@ -795,7 +796,7 @@ export default function ProDevisPanel({
     Promise.all([
       fetch(`/api/clients/${client.id}/pro-profile`).then(r => r.json()),
       fetch(`/api/devis-pro?client_id=${client.id}&is_general=true&limit=1`).then(r => r.json()),
-      fetch(`/api/devis-pro?client_id=${client.id}&is_general=false&limit=1`).then(r => r.json()),
+      fetch(`/api/devis-pro?client_id=${client.id}&is_general=false&limit=20`).then(r => r.json()),
     ]).then(([{ profile }, { devis: generalDevis }, { devis: copieDevis }]) => {
         const lsKey = `beautypos_devis_${client.id}`;
         const lsRaw = typeof window !== 'undefined' ? localStorage.getItem(lsKey) : null;
@@ -811,9 +812,12 @@ export default function ProDevisPanel({
         const general = Array.isArray(generalDevis) && generalDevis.length > 0 ? generalDevis[0] : null;
         setClientGeneral(general ?? null);
 
-        // Latest monthly copy (non-général, not completed/cancelled)
-        const copie = Array.isArray(copieDevis) && copieDevis.length > 0 ? copieDevis[0] : null;
-        setLatestCopie(copie && !['livre', 'annule'].includes(copie.statut) ? copie : null);
+        // DB history of all monthly copies (non-général, sorted newest first)
+        const allCopies: any[] = Array.isArray(copieDevis) ? copieDevis : [];
+        setDbDevisHistory(allCopies);
+        // Latest active monthly copy (not yet completed/cancelled)
+        const activeCopie = allCopies.find(d => !['livre', 'annule'].includes(d.statut)) ?? null;
+        setLatestCopie(activeCopie);
       })
       .catch(() => {
         // If Supabase fetch fails, load from localStorage
@@ -1992,49 +1996,70 @@ export default function ProDevisPanel({
         </div>
       )}
 
-      {/* ── HISTORIQUE DES DEVIS ARCHIVÉS ────────────────────────────────────────── */}
-      {devisHistory.length > 0 && (
+      {/* ── HISTORIQUE DES DEVIS (DB) ───────────────────────────────────────────── */}
+      {dbDevisHistory.length > 0 && (
         <div className="border border-[#B8960C]/20 rounded-xl overflow-hidden">
           <div className="bg-[#FDF8E7] px-4 py-3 border-b border-[#B8960C]/15 flex items-center justify-between">
             <h3 className="text-xs font-700 uppercase tracking-wide text-[#8B7009] flex items-center gap-1.5">
-              <Icon name="ClockIcon" size={13} />Historique des devis archivés
+              <Icon name="ClockIcon" size={13} />Historique des devis du mois
             </h3>
-            <span className="text-[10px] text-muted-foreground">{devisHistory.length} devis</span>
+            <span className="text-[10px] text-muted-foreground">{dbDevisHistory.length} devis</span>
           </div>
           <div className="divide-y divide-border">
-            {devisHistory.map((d: any, i: number) => (
-              <div key={i} className="px-4 py-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-700 text-foreground">
-                      {d.date ? new Date(d.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : `Devis #${devisHistory.length - i}`}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {(d.items ?? []).filter((it: any) => !it.isBonus).length} produit(s)
-                      {(d.items ?? []).filter((it: any) => it.isBonus).length > 0 && ` · ${(d.items ?? []).filter((it: any) => it.isBonus).length} offert(s)`}
-                      {d.discountPct > 0 && ` · -${d.discountPct}%`}
-                      {d.freeShipping && ` · 🚚 livraison offerte`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-sm font-800 tabular-nums text-[#B8960C]">{Number(d.clientPays ?? 0).toFixed(2)} €</span>
-                    {d.totalValue > d.clientPays && (
-                      <span className="text-[10px] text-pink-600 font-600">val. {Number(d.totalValue ?? 0).toFixed(2)} €</span>
-                    )}
-                    <button
-                      onClick={() => {
-                        if (items.length > 0 && !confirm('Remplacer le devis actuel par cet ancien devis ?')) return;
-                        setItems((d.items ?? []).map((it: any) => ({ ...it })));
-                        setDiscountPct(d.discountPct ?? 0);
-                      }}
-                      className="px-2.5 py-1 bg-[#FDF8E7] border border-[#B8960C]/30 text-[#8B7009] rounded-lg text-[10px] font-700 hover:bg-[#B8960C] hover:text-white transition-colors"
-                    >
-                      Recharger
-                    </button>
+            {dbDevisHistory.map((d: any) => {
+              const statut = d.statut as string;
+              const statusBadge = statut === 'livre'
+                ? { label: '✅ Livré', cls: 'bg-emerald-100 text-emerald-700' }
+                : statut === 'client_valide'
+                ? { label: '✅ Validé', cls: 'bg-emerald-100 text-emerald-700' }
+                : statut === 'client_modifie'
+                ? { label: '✏️ Modifié', cls: 'bg-violet-100 text-violet-700' }
+                : statut === 'envoye'
+                ? { label: '⏳ Envoyé', cls: 'bg-blue-100 text-blue-700' }
+                : statut === 'pret'
+                ? { label: '📦 Prêt', cls: 'bg-amber-100 text-amber-700' }
+                : statut === 'annule'
+                ? { label: '✗ Annulé', cls: 'bg-red-100 text-red-600' }
+                : { label: statut, cls: 'bg-gray-100 text-gray-600' };
+              const dateLabel = d.sent_at ?? d.created_at;
+              const nbProduits = (d.items ?? []).filter((it: any) => !it.isBonus).length;
+              const nbBonus = (d.items ?? []).filter((it: any) => it.isBonus).length;
+              return (
+                <div key={d.id} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-700 text-foreground">
+                          {dateLabel ? new Date(dateLabel).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : d.numero}
+                        </p>
+                        <span className={`inline-flex items-center text-[10px] font-700 px-1.5 py-0.5 rounded-full ${statusBadge.cls}`}>
+                          {statusBadge.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {d.numero} · {nbProduits} produit{nbProduits !== 1 ? 's' : ''}
+                        {nbBonus > 0 && ` · ${nbBonus} offert${nbBonus !== 1 ? 's' : ''}`}
+                        {(d.discount_pct ?? 0) > 0 && ` · -${d.discount_pct}%`}
+                        {d.free_shipping && ` · 🚚 livraison offerte`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-800 tabular-nums text-[#B8960C]">{Number(d.client_pays ?? 0).toFixed(2)} €</span>
+                      <button
+                        onClick={() => {
+                          if (items.length > 0 && !confirm('Remplacer le devis actuel par ce devis ?')) return;
+                          setItems((d.items ?? []).map((it: any) => ({ ...it })));
+                          setDiscountPct(d.discount_pct ?? 0);
+                        }}
+                        className="px-2.5 py-1 bg-[#FDF8E7] border border-[#B8960C]/30 text-[#8B7009] rounded-lg text-[10px] font-700 hover:bg-[#B8960C] hover:text-white transition-colors"
+                      >
+                        Recharger
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

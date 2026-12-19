@@ -387,6 +387,7 @@ export default function ClientDetailPanel({
   const [savingPro, setSavingPro] = useState(false);
   const [proSaved, setProSaved] = useState(false);
   const [proLoaded, setProLoaded] = useState(false);
+  const [hasProData, setHasProData] = useState(client.clientType === 'professionnel');
   const [autoSaving, setAutoSaving] = useState(false);
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Tracks the value saved in DB — field locks only once it's persisted, not while typing
@@ -401,6 +402,15 @@ export default function ClientDetailPanel({
     date_premier_contact: p.date_premier_contact || null,
     prochain_suivi: p.prochain_suivi || null,
   }), []);
+
+  // Check if non-pro client already has a pro profile or général devis
+  useEffect(() => {
+    if (client.clientType === 'professionnel') return;
+    fetch(`/api/devis-pro?client_id=${client.id}&limit=1`)
+      .then(r => r.ok ? r.json() : { devis: [] })
+      .then(({ devis }) => { if (Array.isArray(devis) && devis.length > 0) setHasProData(true); })
+      .catch(() => {});
+  }, [client.id, client.clientType]);
 
   // Load avoir history on first open
   useEffect(() => {
@@ -592,9 +602,9 @@ export default function ClientDetailPanel({
     { id: 'loyalty', label: 'Fidélité', icon: 'StarIcon' },
     { id: 'subscription', label: 'Abonnement', icon: 'CheckBadgeIcon' },
     { id: 'notes', label: `Notes (${notes.length})`, icon: 'ChatBubbleLeftEllipsisIcon' },
-    ...(client.clientType === 'professionnel' ? [{ id: 'pro' as Tab, label: 'Fiche Pro', icon: 'BriefcaseIcon' }] : []),
-    ...(client.clientType === 'professionnel' ? [{ id: 'devis' as Tab, label: 'Devis PRO', icon: 'DocumentTextIcon' }] : []),
-    ...(client.clientType === 'professionnel' ? [{ id: 'histoDevis' as Tab, label: `Historique${devisHistory.length > 0 ? ` (${devisHistory.length})` : ''}`, icon: 'ClockIcon' }] : []),
+    ...(hasProData ? [{ id: 'pro' as Tab, label: 'Fiche Pro', icon: 'BriefcaseIcon' }] : []),
+    ...(hasProData ? [{ id: 'devis' as Tab, label: 'Devis PRO', icon: 'DocumentTextIcon' }] : []),
+    ...(hasProData ? [{ id: 'histoDevis' as Tab, label: `Historique${devisHistory.length > 0 ? ` (${devisHistory.length})` : ''}`, icon: 'ClockIcon' }] : []),
   ];
 
   const handleAddNote = async () => {
@@ -776,7 +786,7 @@ export default function ClientDetailPanel({
               <h2 className="text-[17px] font-700 text-foreground">{client.fullName}</h2>
               <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${tier.color}`}>{tier.label}</span>
               <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${typeCfg.color}`}>{typeCfg.label}</span>
-              {client.clientType === 'professionnel' && proProfile.statut_commercial && (() => {
+              {hasProData && proProfile.statut_commercial && (() => {
                 const sc = STATUT_COMMERCIAL_CONFIG[proProfile.statut_commercial] ?? STATUT_COMMERCIAL_CONFIG.prospect;
                 return <span className={`text-[11px] font-600 px-2 py-0.5 rounded-full border ${sc.color}`}>{sc.label}</span>;
               })()}
