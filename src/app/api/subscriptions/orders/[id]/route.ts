@@ -31,10 +31,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         .maybeSingle();
 
       if (currentOrder?.status === 'confirmed') {
-        const { data: items } = await supabase
+        // Idempotency: skip if stock was already restored for this cancellation
+        const { data: alreadyRestored } = await supabase
+          .from('stock_movements_log')
+          .select('id')
+          .eq('source', 'subscription')
+          .eq('reference', `box_admin_cancel_${id}`)
+          .limit(1);
+
+        const { data: items } = !alreadyRestored?.length ? await supabase
           .from('subscription_order_items')
           .select('product_id, quantity, product:products(id, name, stock)')
-          .eq('order_id', id);
+          .eq('order_id', id) : { data: null };
 
         if (items && items.length > 0) {
           await Promise.all(

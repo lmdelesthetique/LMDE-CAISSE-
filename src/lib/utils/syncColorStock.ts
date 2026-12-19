@@ -20,12 +20,12 @@ export async function syncColorStocksToTotal(
     // Distribute evenly when all colors are at 0
     const perColor = Math.floor(target / variants.length);
     const remainder = target % variants.length;
-    for (let i = 0; i < variants.length; i++) {
-      await supabase
+    await Promise.all(variants.map((v: any, i: number) =>
+      supabase
         .from('product_color_stock')
         .update({ quantity: perColor + (i === 0 ? remainder : 0) })
-        .eq('id', variants[i].id);
-    }
+        .eq('id', v.id)
+    ));
     return;
   }
 
@@ -45,10 +45,10 @@ export async function syncColorStocksToTotal(
     finalQtys[sorted[i].id] += 1;
   }
 
-  for (const v of variants) {
-    await supabase
+  await Promise.all(variants.map((v: any) =>
+    supabase
       .from('product_color_stock')
       .update({ quantity: finalQtys[v.id] })
-      .eq('id', v.id);
-  }
+      .eq('id', v.id)
+  ));
 }

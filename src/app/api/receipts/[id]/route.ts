@@ -88,10 +88,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .maybeSingle();
 
     if (fullReceipt) {
+      // Idempotency: skip stock reversal if already done for this cancellation
+      const { data: alreadyCancelled } = await supabase
+        .from('stock_movements_log')
+        .select('id')
+        .eq('source', 'receipt_cancellation')
+        .eq('reference', `cancel_${id}`)
+        .limit(1);
+
       // Reverse stock for each item sold
       const items: Array<{ productId?: string; product_id?: string; qty?: number; quantity?: number }> =
         Array.isArray(fullReceipt.items) ? fullReceipt.items : [];
-      for (const item of items) {
+      if (!alreadyCancelled?.length) for (const item of items) {
         const productId = item.productId ?? item.product_id;
         const qty = Number(item.qty ?? item.quantity ?? 0);
         if (!productId || qty <= 0) continue;

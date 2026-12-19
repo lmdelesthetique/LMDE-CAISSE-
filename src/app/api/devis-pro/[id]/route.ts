@@ -47,16 +47,30 @@ async function deductStockForDevis(supabase: ReturnType<typeof createAdminClient
       .maybeSingle();
     if (!product) continue;
 
-    const stockBefore = Number(product.stock) || 0;
-    const stockAfter = Math.max(0, stockBefore - qty);
+    let stockBefore = Number(product.stock) || 0;
+    let stockAfter = Math.max(0, stockBefore - qty);
 
-    const { error: stockErr } = await supabase
+    // Optimistic locking: only update if stock hasn't changed since we read it
+    let { data: updated } = await supabase
       .from('products')
       .update({ stock: stockAfter, updated_at: new Date().toISOString() })
-      .eq('id', productId);
-    if (stockErr) {
-      console.error(`[devis-pro] stock update failed for ${product.name}:`, stockErr.message);
-      continue;
+      .eq('id', productId)
+      .eq('stock', stockBefore)
+      .select('id');
+
+    if (!updated?.length) {
+      // Concurrent modification — retry with fresh read
+      const { data: fresh } = await supabase.from('products').select('id, name, stock').eq('id', productId).maybeSingle();
+      if (!fresh) continue;
+      stockBefore = Number(fresh.stock) || 0;
+      stockAfter = Math.max(0, stockBefore - qty);
+      const { error: retryErr } = await supabase.from('products')
+        .update({ stock: stockAfter, updated_at: new Date().toISOString() })
+        .eq('id', productId);
+      if (retryErr) {
+        console.error(`[devis-pro] stock update retry failed for ${fresh.name}:`, retryErr.message);
+        continue;
+      }
     }
 
     if (stockAfter === 0) {
@@ -171,9 +185,11 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     return;
   }
 
-  // Idempotency: if a receipt already exists for this devis, skip entirely
+  // Idempotency for receipt only: if a receipt already exists, skip receipt creation
+  // but ALWAYS call deductStockForDevis — it has its own idempotency via stock_movements_log
   if ((devis as any).receipt_id) {
-    console.log('[devis-pro receipt] already processed — receipt_id:', (devis as any).receipt_id);
+    console.log('[devis-pro receipt] receipt already exists — skipping receipt creation, checking stock deduction');
+    await deductStockForDevis(supabase, devisId);
     return;
   }
 
@@ -484,6 +500,14 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (typeExp === 'livraison' && isPretNowOrStaying && hasNoDelivery) {
     createLivraisonPending(supabase, id).catch((e) =>
       console.error('[devis-pro livraison] unexpected error:', e)
+    );
+  }
+
+  // Deduct stock at pret — items are physically picked from shelf when order is packed.
+  // deductStockForDevis is idempotent so calling again at livre is harmless.
+  if (!wasAlreadyPret && becomesPret) {
+    deductStockForDevis(supabase, id).catch((e) =>
+      console.error('[devis-pro] stock deduction at pret error:', e)
     );
   }
 

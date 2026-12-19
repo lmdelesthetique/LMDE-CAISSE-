@@ -211,5 +211,59 @@ export async function PATCH(request: NextRequest) {
     .eq('id', orderId);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Push notification to admin when client confirms their box — like Shopify new order sound
+  if (status === 'confirmed') {
+    try {
+      if (process.env.VAPID_PRIVATE_KEY && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_SUBJECT) {
+        const { data: subRow } = await supabase
+          .from('subscriptions')
+          .select('client:clients(first_name, last_name)')
+          .eq('id', subscriptionId)
+          .maybeSingle();
+        const clientObj = Array.isArray(subRow?.client) ? subRow.client[0] : (subRow as any)?.client;
+        const clientName = `${clientObj?.first_name ?? ''} ${clientObj?.last_name ?? ''}`.trim() || 'Une cliente';
+
+        const { count: itemCount } = await supabase
+          .from('subscription_order_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('order_id', orderId);
+
+        const webpush = (await import('web-push')).default;
+        webpush.setVapidDetails(
+          process.env.VAPID_SUBJECT,
+          process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+          process.env.VAPID_PRIVATE_KEY
+        );
+        const { data: adminSubs } = await supabase
+          .from('push_subscriptions')
+          .select('endpoint, p256dh, auth')
+          .eq('is_admin', true);
+
+        const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lmdecaisse.com';
+        const payload = JSON.stringify({
+          title: `🛒 Box confirmée — ${clientName}`,
+          body: itemCount ? `${itemCount} article${itemCount > 1 ? 's' : ''} sélectionné${itemCount > 1 ? 's' : ''}` : 'Nouvelle commande box',
+          url: `${siteUrl}/abonnements`,
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+        });
+
+        for (const sub of adminSubs ?? []) {
+          try {
+            await webpush.sendNotification(
+              { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+              payload
+            );
+          } catch {
+            await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+          }
+        }
+      }
+    } catch (e: any) {
+      console.warn('[sub-order confirm] push failed:', e.message);
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }

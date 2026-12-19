@@ -1596,8 +1596,21 @@ export default function ClientDashboardPage() {
                 </div>
                 <p className="text-sm font-semibold text-gray-700 mb-1">Votre box est vide</p>
                 <p className="text-xs text-gray-400 mb-4">Parcourez le catalogue pour choisir vos produits</p>
-                <button onClick={() => setTab('catalogue')} className="px-4 py-2 bg-rose-500 text-white rounded-xl text-sm font-semibold hover:bg-rose-600 transition-colors">
+                <style>{`
+                  @keyframes lmde-attract {
+                    0%, 60%, 100% { transform: scale(1); box-shadow: 0 4px 16px rgba(236,72,153,0.35); }
+                    30% { transform: scale(1.07); box-shadow: 0 8px 24px rgba(236,72,153,0.55); }
+                    45% { transform: scale(1.04); box-shadow: 0 6px 20px rgba(236,72,153,0.45); }
+                  }
+                `}</style>
+                <button
+                  onClick={() => setTab('catalogue')}
+                  style={{ animation: 'lmde-attract 2.8s ease-in-out infinite' }}
+                  className="px-6 py-3 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-2xl text-base font-bold shadow-md hover:from-pink-600 hover:to-rose-600 transition-all flex items-center gap-2"
+                >
+                  <span>✨</span>
                   Parcourir le catalogue
+                  <span className="text-lg">→</span>
                 </button>
               </div>
             ) : (

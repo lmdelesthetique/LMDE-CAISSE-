@@ -78,13 +78,26 @@ async function deductStockForDevis(
         .maybeSingle();
       if (!product) { errors.push(`Produit introuvable: ${productId}`); continue; }
 
-      const stockBefore = Number(product.stock) || 0;
-      const stockAfter = Math.max(0, stockBefore - qty);
+      let stockBefore = Number(product.stock) || 0;
+      let stockAfter = Math.max(0, stockBefore - qty);
 
-      const { error: stockErr } = await supabase.from('products')
+      // Optimistic locking: retry once on concurrent modification
+      let { data: updated } = await supabase.from('products')
         .update({ stock: stockAfter, updated_at: new Date().toISOString() })
-        .eq('id', productId);
-      if (stockErr) { errors.push(`Stock update failed: ${productId} — ${stockErr.message}`); continue; }
+        .eq('id', productId)
+        .eq('stock', stockBefore)
+        .select('id');
+
+      if (!updated?.length) {
+        const { data: fresh } = await supabase.from('products').select('id, name, stock').eq('id', productId).maybeSingle();
+        if (!fresh) { errors.push(`Produit introuvable au retry: ${productId}`); continue; }
+        stockBefore = Number(fresh.stock) || 0;
+        stockAfter = Math.max(0, stockBefore - qty);
+        const { error: retryErr } = await supabase.from('products')
+          .update({ stock: stockAfter, updated_at: new Date().toISOString() })
+          .eq('id', productId);
+        if (retryErr) { errors.push(`Stock update failed: ${productId} — ${retryErr.message}`); continue; }
+      }
 
       await syncColorStocksToTotal(supabase, productId, stockAfter);
 
