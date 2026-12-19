@@ -786,6 +786,8 @@ export default function ProDevisPanel({
   const [generatingConcept, setGeneratingConcept] = useState(false);
   const [sendingConcept, setSendingConcept] = useState(false);
   const [savingGeneral, setSavingGeneral] = useState(false);
+  const [latestCopie, setLatestCopie] = useState<any | null>(null);
+  const [resendingLink, setResendingLink] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -793,7 +795,8 @@ export default function ProDevisPanel({
     Promise.all([
       fetch(`/api/clients/${client.id}/pro-profile`).then(r => r.json()),
       fetch(`/api/devis-pro?client_id=${client.id}&is_general=true&limit=1`).then(r => r.json()),
-    ]).then(([{ profile }, { devis: generalDevis }]) => {
+      fetch(`/api/devis-pro?client_id=${client.id}&is_general=false&limit=1`).then(r => r.json()),
+    ]).then(([{ profile }, { devis: generalDevis }, { devis: copieDevis }]) => {
         const lsKey = `beautypos_devis_${client.id}`;
         const lsRaw = typeof window !== 'undefined' ? localStorage.getItem(lsKey) : null;
         const lsData = lsRaw ? JSON.parse(lsRaw) : null;
@@ -807,6 +810,10 @@ export default function ProDevisPanel({
         // Always find Général via dedicated query — never missed regardless of devis count
         const general = Array.isArray(generalDevis) && generalDevis.length > 0 ? generalDevis[0] : null;
         setClientGeneral(general ?? null);
+
+        // Latest monthly copy (non-général, not completed/cancelled)
+        const copie = Array.isArray(copieDevis) && copieDevis.length > 0 ? copieDevis[0] : null;
+        setLatestCopie(copie && !['livre', 'annule'].includes(copie.statut) ? copie : null);
       })
       .catch(() => {
         // If Supabase fetch fails, load from localStorage
@@ -1334,6 +1341,19 @@ export default function ProDevisPanel({
         : `Bonjour ${client.firstName} 🌸 Je souhaitais vous présenter notre programme LMDE Pro — Bonus Budget Pro. Contactez-nous pour en savoir plus !`;
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
     } finally { setSendingConcept(false); }
+  };
+
+  const handleResendLink = async () => {
+    if (!latestCopie?.client_token) return;
+    const phone = normalizePhone(client.whatsapp || client.phone || '');
+    if (!phone) { import('sonner').then(({ toast }) => toast.error('Numéro WhatsApp manquant')); return; }
+    setResendingLink(true);
+    try {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lmdecaisse.com';
+      const link = `${siteUrl}/devis/${latestCopie.client_token}`;
+      const msg = `Coucou ${client.firstName} 🌸\n\nVoici ton lien pour consulter et valider ton devis LMDE PRO ✨\n\n👉 ${link}\n\nN'hésite pas si tu as des questions 😊`;
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    } finally { setResendingLink(false); }
   };
 
   if (loading) return <div className="flex items-center justify-center py-16"><Icon name="ArrowPathIcon" size={22} className="animate-spin text-muted-foreground" /></div>;
@@ -1914,6 +1934,61 @@ export default function ProDevisPanel({
               {clientGeneral.relance_auto_sent_at && <span className="ml-2 text-emerald-600">· Dernière copie envoyée le {new Date(clientGeneral.relance_auto_sent_at).toLocaleDateString('fr-FR')}</span>}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── COPIE DU MOIS ───────────────────────────────────────────────────────── */}
+      {latestCopie && (
+        <div className="border border-pink-200 bg-pink-50/40 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">📋</span>
+              <div>
+                <h3 className="text-xs font-800 text-pink-700">COPIE DU MOIS</h3>
+                <p className="text-[10px] text-pink-500">
+                  {latestCopie.numero}
+                  {latestCopie.sent_at ? ` · envoyée le ${new Date(latestCopie.sent_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}` : latestCopie.created_at ? ` · créée le ${new Date(latestCopie.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}` : ''}
+                  {' · '}{Number(latestCopie.client_pays ?? 0).toFixed(2)} €
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {latestCopie.client_token && (
+                <button
+                  onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/devis/${latestCopie.client_token}`); }}
+                  className="px-2 py-1 bg-pink-100 border border-pink-200 text-pink-700 rounded-lg text-[10px] font-700 hover:bg-pink-200 transition-colors"
+                  title="Copier le lien"
+                >
+                  🔗
+                </button>
+              )}
+              {latestCopie.client_token && (
+                <button
+                  onClick={handleResendLink}
+                  disabled={resendingLink}
+                  className="px-2.5 py-1 bg-pink-500 text-white rounded-lg text-[10px] font-800 hover:bg-pink-600 transition-colors disabled:opacity-50"
+                >
+                  {resendingLink ? '…' : '📲 Renvoyer'}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="px-4 pb-3">
+            <span className={`inline-flex items-center gap-1 text-[10px] font-700 px-2 py-0.5 rounded-full ${
+              latestCopie.statut === 'client_valide' ? 'bg-emerald-100 text-emerald-700' :
+              latestCopie.statut === 'client_modifie' ? 'bg-violet-100 text-violet-700' :
+              latestCopie.statut === 'envoye' ? 'bg-blue-100 text-blue-700' :
+              latestCopie.statut === 'pret' ? 'bg-amber-100 text-amber-700' :
+              'bg-gray-100 text-gray-600'
+            }`}>
+              {latestCopie.statut === 'client_valide' && '✅ Validé par la cliente'}
+              {latestCopie.statut === 'client_modifie' && '✏️ Modifié par la cliente'}
+              {latestCopie.statut === 'envoye' && '⏳ En attente de réponse'}
+              {latestCopie.statut === 'pret' && '📦 Prêt à livrer'}
+              {latestCopie.statut === 'brouillon' && '📝 Brouillon'}
+              {!['client_valide','client_modifie','envoye','pret','brouillon'].includes(latestCopie.statut) && latestCopie.statut}
+            </span>
+          </div>
         </div>
       )}
 

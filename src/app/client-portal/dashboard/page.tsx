@@ -1596,13 +1596,6 @@ export default function ClientDashboardPage() {
                 </div>
                 <p className="text-sm font-semibold text-gray-700 mb-1">Votre box est vide</p>
                 <p className="text-xs text-gray-400 mb-4">Parcourez le catalogue pour choisir vos produits</p>
-                <style>{`
-                  @keyframes lmde-attract {
-                    0%, 60%, 100% { transform: scale(1); box-shadow: 0 4px 16px rgba(236,72,153,0.35); }
-                    30% { transform: scale(1.07); box-shadow: 0 8px 24px rgba(236,72,153,0.55); }
-                    45% { transform: scale(1.04); box-shadow: 0 6px 20px rgba(236,72,153,0.45); }
-                  }
-                `}</style>
                 <button
                   onClick={() => setTab('catalogue')}
                   style={{ animation: 'lmde-attract 2.8s ease-in-out infinite' }}
