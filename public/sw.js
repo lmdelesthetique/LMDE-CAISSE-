@@ -26,8 +26,9 @@ self.addEventListener('push', (event) => {
         body: data.body || '',
         icon: data.icon || '/icons/icon-192.png',
         badge: data.badge || '/icons/icon-192.png',
-        vibrate: [200, 100, 200],
-        tag: data.tag || ('push-' + Date.now()),
+        vibrate: [300, 100, 300, 100, 300],
+        tag: 'lmde-push-' + Date.now(),
+        renotify: true,
         data: { url: data.url || '/' },
       }
     )

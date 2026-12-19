@@ -29,6 +29,13 @@ interface Item {
   isCustom: boolean;
 }
 
+interface ColorVariant {
+  id: string;
+  color: string;
+  quantity: number;
+  price_override: number | null;
+}
+
 interface CatalogProduct {
   id: string;
   name: string;
@@ -37,6 +44,7 @@ interface CatalogProduct {
   image_url: string | null;
   stock: number;
   category?: string;
+  colors?: ColorVariant[];
 }
 
 interface CatalogCategory {
@@ -98,6 +106,7 @@ export default function DevisClientPage() {
   const [searchQ, setSearchQ] = useState('');
   const [showCatalog, setShowCatalog] = useState(false);
   const [catalogView, setCatalogView] = useState<'categories' | 'products'>('categories');
+  const [pendingProduct, setPendingProduct] = useState<CatalogProduct | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<'retrait' | 'livraison'>('retrait');
   const [deliveryStreet, setDeliveryStreet] = useState('');
@@ -196,16 +205,28 @@ export default function DevisClientPage() {
     });
   }, []);
 
-  const addFromCatalog = useCallback((p: CatalogProduct) => {
+  const addFromCatalogWithColor = useCallback((p: CatalogProduct, color?: ColorVariant) => {
+    const itemId = color ? `${p.id}__${color.color}` : p.id;
+    const itemName = color ? `${p.name} — ${color.color}` : p.name;
+    const itemPrice = color?.price_override ?? p.sell_price_ttc;
     setItems(prev => {
-      const exists = prev.find(i => i.id === p.id);
-      if (exists) return prev.map(i => i.id === p.id ? { ...i, qty: i.qty + 1 } : i);
+      const exists = prev.find(i => i.id === itemId);
+      if (exists) return prev.map(i => i.id === itemId ? { ...i, qty: i.qty + 1 } : i);
       return [...prev, {
-        id: p.id, name: p.name, price: p.sell_price_ttc, discountPct: 0,
+        id: itemId, name: itemName, price: itemPrice, discountPct: 0,
         qty: 1, imageUrl: p.image_url, isBonus: false, isCustom: false,
       }];
     });
   }, []);
+
+  const addFromCatalog = useCallback((p: CatalogProduct) => {
+    const activeColors = (p.colors ?? []).filter(c => c.quantity > 0);
+    if (activeColors.length > 0) {
+      setPendingProduct(p);
+      return;
+    }
+    addFromCatalogWithColor(p);
+  }, [addFromCatalogWithColor]);
 
   const submit = async (type: 'accepted' | 'modified') => {
     const payableCount = items.filter(i => !i.isBonus).length;
@@ -803,6 +824,49 @@ export default function DevisClientPage() {
           </p>
         </div>
       </div>
+
+      {/* ── Color variant picker bottom-sheet ───────────────────────────────── */}
+      {pendingProduct && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setPendingProduct(null)} />
+          <div className="relative bg-white rounded-t-3xl w-full max-w-lg p-6 pb-10 shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              {pendingProduct.image_url && (
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50">
+                  <Image src={pendingProduct.image_url} alt={pendingProduct.name} fill className="object-cover" sizes="56px" />
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-bold text-gray-900 leading-tight">{pendingProduct.name}</p>
+                <p className="text-xs text-gray-400 mt-0.5">Choisissez une couleur / déclinaison</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto">
+              {(pendingProduct.colors ?? []).filter(c => c.quantity > 0).map(color => (
+                <button
+                  key={color.id}
+                  onClick={() => { addFromCatalogWithColor(pendingProduct, color); setPendingProduct(null); }}
+                  className="flex items-center justify-between p-3 rounded-xl border border-gray-100 bg-gray-50 hover:border-[#B8960C] hover:bg-amber-50 active:scale-95 transition-all text-left"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900 leading-tight">{color.color}</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">{color.quantity} en stock</p>
+                  </div>
+                  <p className="text-sm font-bold text-[#B8960C]">
+                    {(color.price_override ?? pendingProduct.sell_price_ttc).toFixed(2)} €
+                  </p>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setPendingProduct(null)}
+              className="mt-4 w-full py-3 rounded-xl border border-gray-200 text-sm text-gray-500 hover:bg-gray-50 transition-colors"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

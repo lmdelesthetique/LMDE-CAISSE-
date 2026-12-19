@@ -246,6 +246,26 @@ function RelanceSection({
   );
 }
 
+function playValidationChime() {
+  try {
+    const ctx = new AudioContext();
+    const times = [0, 0.18, 0.36];
+    const freqs = [880, 1100, 1320];
+    times.forEach((t, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[i], ctx.currentTime + t);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime + t);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.35);
+      osc.start(ctx.currentTime + t);
+      osc.stop(ctx.currentTime + t + 0.35);
+    });
+  } catch { /* ignore — AudioContext may not be available */ }
+}
+
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -276,6 +296,7 @@ export default function DevisProPage() {
   const [productDemandSort, setProductDemandSort] = useState<'devis' | 'qty' | 'stock'>('devis');
   const [badgeFilter, setBadgeFilter] = useState<string | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const knownStatuts = useRef<Record<string, string>>({});
 
   // Panel state
   const [stockMap, setStockMap] = useState<Record<string, number>>({});
@@ -359,7 +380,19 @@ export default function DevisProPage() {
     try {
       const res = await fetch('/api/devis-pro?limit=1000');
       const json = await res.json();
-      setDevisList(json.devis ?? []);
+      const list: DevisPro[] = json.devis ?? [];
+      // Detect new client_valide / client_modifie — play chime on first poll after page load
+      const isFirstLoad = Object.keys(knownStatuts.current).length === 0;
+      if (!isFirstLoad) {
+        const hasNewValidation = list.some(d =>
+          ['client_valide', 'client_modifie'].includes(d.statut) &&
+          knownStatuts.current[d.id] &&
+          !['client_valide', 'client_modifie'].includes(knownStatuts.current[d.id])
+        );
+        if (hasNewValidation) playValidationChime();
+      }
+      knownStatuts.current = Object.fromEntries(list.map(d => [d.id, d.statut]));
+      setDevisList(list);
     } catch {
       toast.error('Erreur de chargement');
     } finally {

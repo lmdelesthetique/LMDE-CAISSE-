@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     if (category && !q) {
       const { data: products } = await supabase
         .from('products')
-        .select('id, name, ref, sell_price_ttc, image_url, stock, category')
+        .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color, quantity, price_override)')
         .or('product_status.neq.inactive,product_status.is.null')
         .eq('category', category)
         .order('name')
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     // Search — all non-inactive products
     const { data: products } = await supabase
       .from('products')
-      .select('id, name, ref, sell_price_ttc, image_url, stock, category')
+      .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color, quantity, price_override)')
       .or('product_status.neq.inactive,product_status.is.null')
       .or(`name.ilike.%${safeQ}%,ref.ilike.%${safeQ}%`)
       .order('name')
