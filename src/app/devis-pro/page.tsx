@@ -319,6 +319,7 @@ export default function DevisProPage() {
   const [employees, setEmployees] = useState<{ id: string; fullName: string; avatarInitials: string }[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [savingEmployee, setSavingEmployee] = useState(false);
+  const [employeeFilter, setEmployeeFilter] = useState<string | null>(null);
   const [typeExpedition, setTypeExpedition] = useState<'livraison' | 'retrait'>('retrait');
   const [adresseLivraison, setAdresseLivraison] = useState('');
   const [migrating, setMigrating] = useState(false);
@@ -580,9 +581,26 @@ export default function DevisProPage() {
       .map(([k, v]) => ({ key: k, ...v }));
   }, [devisList]);
 
+  // ── Active employees (have non-cancelled devis) ─────────────────────────────
+  const activeEmployees = useMemo(() => {
+    const countMap: Record<string, number> = {};
+    for (const d of devisList) {
+      if (d.created_by_employee_id && d.statut !== 'annule') {
+        countMap[d.created_by_employee_id] = (countMap[d.created_by_employee_id] ?? 0) + 1;
+      }
+    }
+    return employees
+      .filter((e) => countMap[e.id])
+      .map((e) => ({ ...e, count: countMap[e.id] ?? 0 }))
+      .sort((a, b) => b.count - a.count);
+  }, [devisList, employees]);
+
   // ── Filtered list ───────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     let list = activeTab === 'tous' ? devisList : devisList.filter((d) => d.statut === activeTab);
+    if (employeeFilter) {
+      list = list.filter((d) => d.created_by_employee_id === employeeFilter && d.statut !== 'annule');
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter((d) =>
@@ -597,7 +615,7 @@ export default function DevisProPage() {
       list = list.filter((d) => d.badge === badgeFilter);
     }
     return list;
-  }, [devisList, activeTab, search, badgeFilter]);
+  }, [devisList, activeTab, search, badgeFilter, employeeFilter]);
 
   // ── Tab counts ──────────────────────────────────────────────────────────────
   const tabCounts = useMemo(() => {
@@ -1707,6 +1725,37 @@ export default function DevisProPage() {
               </button>
             </div>
             {badgeFilter && (
+              <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
+            )}
+          </div>
+        )}
+
+        {/* Employee filter row */}
+        {!showRelancesView && !showProductDemand && activeEmployees.length > 0 && (
+          <div className="shrink-0 bg-white border-b border-border px-4 py-2 flex items-center gap-2">
+            <span className="text-[10px] font-700 uppercase tracking-widest text-muted-foreground shrink-0">Par :</span>
+            <div className="flex items-center gap-1.5 flex-wrap flex-1">
+              <button
+                onClick={() => setEmployeeFilter(null)}
+                className={`text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${!employeeFilter ? 'bg-violet-200 text-violet-700' : 'text-muted-foreground hover:bg-muted'}`}
+              >
+                Toutes
+              </button>
+              {activeEmployees.map((emp) => (
+                <button
+                  key={emp.id}
+                  onClick={() => setEmployeeFilter(employeeFilter === emp.id ? null : emp.id)}
+                  className={`flex items-center gap-1.5 text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${employeeFilter === emp.id ? 'bg-violet-100 text-violet-700 ring-1 ring-violet-300' : 'text-muted-foreground hover:bg-muted'}`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-violet-500 text-white text-[8px] font-800 flex items-center justify-center shrink-0 leading-none">
+                    {emp.avatarInitials || emp.fullName.slice(0, 2).toUpperCase()}
+                  </span>
+                  {emp.fullName.split(' ')[0]}
+                  <span className="text-[9px] opacity-60">({emp.count})</span>
+                </button>
+              ))}
+            </div>
+            {employeeFilter && (
               <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
             )}
           </div>
