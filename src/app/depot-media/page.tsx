@@ -45,6 +45,7 @@ export default function DepotMediaPage() {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStep, setUploadStep] = useState<'presign' | 'upload' | 'saving' | null>(null);
   const [uploadMsg, setUploadMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -75,6 +76,7 @@ export default function DepotMediaPage() {
     if (!file || !uploaderName.trim()) return;
     setUploading(true);
     setUploadProgress(0);
+    setUploadStep('presign');
     setUploadMsg(null);
 
     try {
@@ -89,24 +91,29 @@ export default function DepotMediaPage() {
 
       const { signedUrl, filePath, id } = presignData;
 
+      setUploadStep('upload');
       // Step 2 — upload directly to Supabase with progress
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.upload.onprogress = (ev) => {
+        xhr.timeout = 15 * 60 * 1000; // 15 min — vidéos 4K volumineuses
+        xhr.upload.addEventListener('progress', (ev) => {
           if (ev.lengthComputable) setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
-        };
-        xhr.onload = () => {
+        });
+        xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(`Upload échoué (${xhr.status})`));
-        };
-        xhr.onerror = () => reject(new Error('Erreur réseau'));
+          else reject(new Error(`Upload échoué (${xhr.status}) : ${xhr.responseText.slice(0, 200)}`));
+        });
+        xhr.addEventListener('error', () => reject(new Error('Erreur réseau — vérifie ta connexion')));
+        xhr.addEventListener('timeout', () => reject(new Error('Délai dépassé — connexion trop lente')));
+        xhr.addEventListener('abort', () => reject(new Error('Upload annulé')));
         xhr.open('PUT', signedUrl);
         xhr.setRequestHeader('Content-Type', file.type);
+        xhr.setRequestHeader('cache-control', 'max-age=3600');
         xhr.send(file);
       });
 
       setUploadProgress(100);
-
+      setUploadStep('saving');
       // Step 3 — save record in DB
       const confirmRes = await fetch('/api/media-depot/confirm', {
         method: 'POST',
@@ -125,6 +132,7 @@ export default function DepotMediaPage() {
     } finally {
       setUploading(false);
       setUploadProgress(0);
+      setUploadStep(null);
     }
   }
 
@@ -224,7 +232,12 @@ export default function DepotMediaPage() {
               disabled={uploading || !file || !uploaderName.trim()}
               className="px-6 py-2.5 bg-violet-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50 hover:bg-violet-700 transition-colors"
             >
-              {uploading ? `Envoi en cours… ${uploadProgress}%` : 'Déposer'}
+              {uploading
+                ? uploadStep === 'presign' ? 'Préparation…'
+                  : uploadStep === 'upload' ? `Envoi… ${uploadProgress}%`
+                  : uploadStep === 'saving' ? 'Enregistrement…'
+                  : 'Envoi en cours…'
+                : 'Déposer'}
             </button>
             {uploading && (
               <div className="w-full max-w-sm bg-gray-200 rounded-full h-2.5 overflow-hidden">
