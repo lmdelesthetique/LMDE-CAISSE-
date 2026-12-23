@@ -9,10 +9,11 @@ import MarginsReport from './components/MarginsReport';
 import TaxesReport from './components/TaxesReport';
 import PaymentsReport from './components/PaymentsReport';
 import EmployeesReport from './components/EmployeesReport';
+import ClientsReport from './components/ClientsReport';
 
 export type DateRange = { from: string; to: string };
 
-export type ReportTab = 'sales' | 'stock' | 'margins' | 'taxes' | 'payments' | 'employees';
+export type ReportTab = 'sales' | 'stock' | 'margins' | 'taxes' | 'payments' | 'employees' | 'clients';
 
 const TABS: { id: ReportTab; label: string; icon: string; color: string }[] = [
   { id: 'sales', label: 'Ventes', icon: 'ShoppingCartIcon', color: 'text-blue-600' },
@@ -21,6 +22,7 @@ const TABS: { id: ReportTab; label: string; icon: string; color: string }[] = [
   { id: 'taxes', label: 'TVA', icon: 'ReceiptPercentIcon', color: 'text-purple-600' },
   { id: 'payments', label: 'Paiements', icon: 'CreditCardIcon', color: 'text-rose-600' },
   { id: 'employees', label: 'Employés', icon: 'UserGroupIcon', color: 'text-indigo-600' },
+  { id: 'clients', label: 'Clientes', icon: 'UsersIcon', color: 'text-pink-600' },
 ];
 
 function getDefaultRange(): DateRange {
@@ -166,6 +168,7 @@ export default function ReportsPage() {
           {activeTab === 'taxes' && <TaxesReport dateRange={dateRange} />}
           {activeTab === 'payments' && <PaymentsReport dateRange={dateRange} />}
           {activeTab === 'employees' && <EmployeesReport dateRange={dateRange} />}
+          {activeTab === 'clients' && <ClientsReport />}
         </div>
       </div>
     </AppLayout>

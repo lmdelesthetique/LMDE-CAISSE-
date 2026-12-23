@@ -35,6 +35,8 @@ export interface Client {
   referralCode: string | null;
   referralCount: number;
   referralPointsEarned: number;
+  // Acquisition
+  acquisitionSource: string | null;
 }
 
 export interface ClientSubscription {
@@ -113,6 +115,7 @@ export interface CreateClientInput {
   clientType?: 'particulier' | 'professionnel' | 'vip' | 'abonne' | 'non_abonne';
   loyaltyDiscountType?: 'pro_5' | 'pro_10' | 'pro_15' | 'custom' | 'vip' | 'classic' | null;
   loyaltyDiscountValue?: number;
+  acquisitionSource?: string | null;
 }
 
 export interface RecordPurchaseInput {
@@ -177,6 +180,7 @@ function mapClient(row: any): Client {
     referralCode: row.referral_code ?? row.referralCode ?? null,
     referralCount: row.referral_count ?? row.referralCount ?? 0,
     referralPointsEarned: row.referral_points_earned ?? row.referralPointsEarned ?? 0,
+    acquisitionSource: row.acquisition_source ?? row.acquisitionSource ?? null,
   };
 }
 
@@ -369,6 +373,7 @@ export const clientService = {
       if (input.clientType !== undefined) updateData.client_type = input.clientType;
       if (input.loyaltyDiscountType !== undefined) updateData.loyalty_discount_type = input.loyaltyDiscountType;
       if (input.loyaltyDiscountValue !== undefined) updateData.loyalty_discount_value = input.loyaltyDiscountValue;
+      if (input.acquisitionSource !== undefined) updateData.acquisition_source = input.acquisitionSource || null;
 
       const res = await fetch(`/api/clients/${id}`, {
         method: 'PATCH',

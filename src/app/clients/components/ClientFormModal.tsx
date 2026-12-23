@@ -56,6 +56,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: ClientForm
     clientType: client?.clientType ?? 'particulier',
     loyaltyDiscountType: client?.loyaltyDiscountType ?? null,
     loyaltyDiscountValue: client?.loyaltyDiscountValue ?? 0,
+    acquisitionSource: client?.acquisitionSource ?? '',
   });
 
   const set = (field: string, value: any) => setForm((p) => ({ ...p, [field]: value }));
@@ -84,6 +85,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: ClientForm
         clientType: form.clientType,
         loyaltyDiscountType: (form.loyaltyDiscountType || null) as any,
         loyaltyDiscountValue: form.loyaltyDiscountValue,
+        acquisitionSource: (form as any).acquisitionSource?.trim() || null,
       };
       if (isEdit && client) {
         saved = await clientService.update(client.id, payload);
@@ -221,6 +223,23 @@ export default function ClientFormModal({ client, onClose, onSaved }: ClientForm
               <option value="La Réunion">La Réunion</option>
               <option value="Mayotte">Mayotte</option>
               <option value="France">France métropolitaine</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Source d'acquisition</label>
+            <select value={(form as any).acquisitionSource ?? ''} onChange={(e) => set('acquisitionSource', e.target.value)}
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 bg-white">
+              <option value="">Non renseigné</option>
+              <option value="Instagram">Instagram</option>
+              <option value="TikTok">TikTok</option>
+              <option value="Facebook">Facebook</option>
+              <option value="Bouche à oreille">Bouche à oreille</option>
+              <option value="Parrainage">Parrainage</option>
+              <option value="Google">Google</option>
+              <option value="WhatsApp">WhatsApp</option>
+              <option value="Shopify">Shopify</option>
               <option value="Autre">Autre</option>
             </select>
           </div>
