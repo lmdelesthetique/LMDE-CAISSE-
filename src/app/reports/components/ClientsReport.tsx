@@ -141,7 +141,7 @@ export default function ClientsReport() {
             <XAxis dataKey="label" tick={{ fontSize: 10 }} />
             <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
             <Tooltip
-              formatter={(value: number) => [`${value} cliente${value > 1 ? 's' : ''}`, 'Nouvelles']}
+              formatter={(value) => [`${value} cliente${Number(value) > 1 ? 's' : ''}`, 'Nouvelles']}
               contentStyle={{ fontSize: 12, borderRadius: 8 }}
             />
             <Bar dataKey="total" radius={[4, 4, 0, 0]}>

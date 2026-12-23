@@ -337,6 +337,7 @@ export const clientService = {
         client_type: input.clientType || 'particulier',
         loyalty_discount_type: input.loyaltyDiscountType || null,
         loyalty_discount_value: input.loyaltyDiscountValue || 0,
+        acquisition_source: input.acquisitionSource || null,
       };
       const res = await fetch('/api/clients', {
         method: 'POST',
