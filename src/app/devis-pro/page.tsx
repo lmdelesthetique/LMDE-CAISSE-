@@ -679,6 +679,19 @@ export default function DevisProPage() {
       const updated = json.devis;
       setDevisList((prev) => prev.map((d) => d.id === devis.id ? { ...d, ...updated } : d));
       setSelected((prev) => prev?.id === devis.id ? { ...prev, ...updated } : prev);
+
+      // Auto-stop A/B relance sequences once client validates or order progresses
+      if (['client_valide', 'pret', 'livre'].includes(newStatut) && devis.client_id) {
+        const abSeqs = clientSequences.filter((s: any) => ['A', 'B'].includes(s.sequence) && s.statut === 'active');
+        for (const seq of abSeqs) {
+          fetch('/api/relances/sequences', {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: seq.id, statut: 'complete' }),
+          }).catch(() => {});
+        }
+        if (abSeqs.length > 0) loadClientSequences(devis.client_id);
+      }
+
       if (newStatut === 'livre') {
         if (updated?.receipt_id) {
           toast.success('Livré ✅ — Ticket de caisse créé');

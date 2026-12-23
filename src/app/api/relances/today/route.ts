@@ -274,9 +274,28 @@ export async function GET(req: NextRequest) {
       ? supabase.from('clients').select('id, first_name, last_name, phone, whatsapp, email').in('id', [...new Set((seqList ?? []).map((s: any) => s.client_id))])
       : Promise.resolve({ data: [] }),
     (seqList ?? []).filter((s: any) => s.devis_id).length > 0
-      ? supabase.from('devis_pro').select('id, numero, items, client_token, client_pays').in('id', [...new Set((seqList ?? []).filter((s: any) => s.devis_id).map((s: any) => s.devis_id))])
+      ? supabase.from('devis_pro').select('id, numero, items, client_token, client_pays, statut, is_general, client_id').in('id', [...new Set((seqList ?? []).filter((s: any) => s.devis_id).map((s: any) => s.devis_id))])
       : Promise.resolve({ data: [] }),
   ]);
+
+  // Build a set of général client_ids that have a validated copy (last 60 days)
+  // Used to auto-stop A/B sequences once the client has placed their order
+  const generalSeqClientIds = (seqDevis ?? [])
+    .filter((d: any) => d.is_general)
+    .map((d: any) => d.client_id)
+    .filter(Boolean);
+  const validatedGeneralClients = new Set<string>();
+  if (generalSeqClientIds.length > 0) {
+    const since60 = addDays(today, -60);
+    const { data: validatedCopies } = await supabase
+      .from('devis_pro')
+      .select('client_id')
+      .in('client_id', generalSeqClientIds)
+      .eq('is_general', false)
+      .in('statut', ['client_valide', 'pret', 'livre', 'valide'])
+      .gte('created_at', since60);
+    for (const c of validatedCopies ?? []) validatedGeneralClients.add(c.client_id);
+  }
 
   const clientMap: Record<string, any> = {};
   for (const c of seqClients ?? []) clientMap[c.id] = c;
@@ -302,6 +321,18 @@ export async function GET(req: NextRequest) {
       const firstName = (client.first_name?.trim() && !/^\d+$/.test(client.first_name))
         ? client.first_name.trim() : (client.last_name?.trim() || 'Madame');
       const devis = seq.devis_id ? devisMap[seq.devis_id] : null;
+
+      // Auto-complete A/B sequences if the client has already validated
+      if (['A', 'B'].includes(seq.sequence) && devis) {
+        const validatedStatuts = ['client_valide', 'pret', 'livre', 'valide'];
+        const directlyValidated = !devis.is_general && validatedStatuts.includes(devis.statut);
+        const generalValidated = devis.is_general && validatedGeneralClients.has(devis.client_id);
+        if (directlyValidated || generalValidated) {
+          supabase.from('client_relance_sequences').update({ statut: 'complete', updated_at: new Date().toISOString() }).eq('id', seq.id).then(() => {});
+          continue;
+        }
+      }
+
       const itemsArr = devis ? (Array.isArray(devis.items) ? devis.items : []) : [];
       const produits = itemsArr.filter((i: any) => !i.isBonus).slice(0, 6).map((i: any) => i.name).join(', ') || '—';
       const lienFiche = devis?.client_token ? `${SITE_URL}/devis/${devis.client_token}` : SITE_URL;

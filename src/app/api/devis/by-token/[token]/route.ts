@@ -3,6 +3,22 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 type Ctx = { params: Promise<{ token: string }> };
 
+// Stop active A/B relance sequences for a client after they validate
+async function stopABSequences(supabase: ReturnType<typeof createAdminClient>, clientId: string) {
+  const { data: activeSeqs } = await supabase
+    .from('client_relance_sequences')
+    .select('id')
+    .eq('client_id', clientId)
+    .in('sequence', ['A', 'B'])
+    .eq('statut', 'active');
+  for (const seq of activeSeqs ?? []) {
+    supabase.from('client_relance_sequences')
+      .update({ statut: 'complete', updated_at: new Date().toISOString() })
+      .eq('id', seq.id)
+      .then(() => {});
+  }
+}
+
 // GET /api/devis/by-token/[token]
 // Initial load (no ?q, no ?category): returns devis + categories with representative images
 // With ?q=term (≥ 2 chars): search across all products
@@ -184,6 +200,9 @@ async function handleGeneralSubmit(
     return NextResponse.json({ error: 'Impossible de créer votre commande. Réessayez.' }, { status: 500 });
   }
 
+  // Stop A/B relance sequences — client has just placed their order
+  if (general.client_id) stopABSequences(supabase, general.client_id);
+
   // Push notification to admin
   try {
     if (process.env.VAPID_PRIVATE_KEY && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_SUBJECT) {
@@ -310,6 +329,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const { error } = await supabase.from('devis_pro').update(patch).eq('id', devis.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Stop A/B relance sequences — client has validated
+  if (clientId) stopABSequences(supabase, clientId);
 
   // ── Push notification to admin ─────────────────────────────────────────────
   try {
