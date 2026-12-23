@@ -92,6 +92,7 @@ const navItems: NavItem[] = [
   { id: 'nav-loyalty', label: 'Fidélité', icon: 'StarIcon', href: '/loyalty', group: 'gestion' },
   { id: 'nav-returns', label: 'Retours & Avoirs', icon: 'ArrowUturnLeftIcon', href: '/returns', group: 'gestion' },
   { id: 'nav-b2b-invoicing', label: 'Facturation B2B', icon: 'BriefcaseIcon', href: '/b2b-invoicing', group: 'gestion' },
+  { id: 'nav-depot-media', label: 'Dépôt Photo & Vidéo', icon: 'PhotoIcon', href: '/depot-media', group: 'equipe' },
   { id: 'nav-employees', label: 'Employés', icon: 'UserGroupIcon', href: '/employees', group: 'equipe' },
   { id: 'nav-reports', label: 'Rapports', icon: 'DocumentChartBarIcon', href: '/reports', group: 'analyse' },
   { id: 'nav-vat-report', label: 'Déclaration TVA 8.5%', icon: 'ReceiptPercentIcon', href: '/vat-report', group: 'analyse' },
