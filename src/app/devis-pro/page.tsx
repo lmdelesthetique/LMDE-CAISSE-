@@ -477,6 +477,19 @@ export default function DevisProPage() {
         .catch(() => setSelectedFichePro({}));
     }
 
+    // Auto-generate client_token for Devis Général that don't have one yet
+    if (selected.is_general && !selected.client_token) {
+      fetch(`/api/devis-pro/${selected.id}/generate-token`, { method: 'POST' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data?.token) {
+            setSelected(prev => prev ? { ...prev, client_token: data.token } : prev);
+            setDevisList(prev => prev.map(d => d.id === selected.id ? { ...d, client_token: data.token } : d));
+          }
+        })
+        .catch(() => {});
+    }
+
     // In ProDevisPanel, item.id IS the product UUID for non-custom items
     const productIds = selected.items
       .filter((i) => !i.isCustom && i.id && !i.id.startsWith('custom-'))
