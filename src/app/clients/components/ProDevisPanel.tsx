@@ -809,7 +809,14 @@ export default function ProDevisPanel({
         if (Array.isArray(history)) setDevisHistory(history);
 
         // Always find Général via dedicated query — never missed regardless of devis count
-        const general = Array.isArray(generalDevis) && generalDevis.length > 0 ? generalDevis[0] : null;
+        let general = Array.isArray(generalDevis) && generalDevis.length > 0 ? generalDevis[0] : null;
+        // Auto-generate token if missing so the WhatsApp/link buttons are always available
+        if (general && !general.client_token) {
+          fetch(`/api/devis-pro/${general.id}/generate-token`, { method: 'POST' })
+            .then(r => r.json())
+            .then(({ token }) => { if (token) setClientGeneral(g => g ? { ...g, client_token: token } : g); })
+            .catch(() => {});
+        }
         setClientGeneral(general ?? null);
 
         // DB history of all monthly copies (non-général, sorted newest first)
@@ -973,7 +980,16 @@ export default function ProDevisPanel({
       });
       const data = await res.json();
       if (data.devis) {
-        setClientGeneral(data.devis);
+        // Immediately generate a permanent token for the Général so the link is ready
+        let generalWithToken = data.devis;
+        try {
+          const tokenRes = await fetch(`/api/devis-pro/${data.devis.id}/generate-token`, { method: 'POST' });
+          if (tokenRes.ok) {
+            const { token } = await tokenRes.json();
+            if (token) generalWithToken = { ...data.devis, client_token: token };
+          }
+        } catch { /* non-blocking */ }
+        setClientGeneral(generalWithToken);
         const { toast } = await import('sonner');
         toast.success(`📌 Devis Général enregistré — ${data.devis.numero}`);
       }
