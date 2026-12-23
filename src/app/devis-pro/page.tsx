@@ -102,7 +102,7 @@ const STATUTS: { key: Statut | 'tous'; label: string; color: string; bg: string 
   { key: 'valide', label: 'Validé', color: 'text-emerald-600', bg: 'bg-emerald-50' },
   { key: 'en_preparation', label: 'En prépa', color: 'text-violet-600', bg: 'bg-violet-50' },
   { key: 'pret', label: 'Prêt', color: 'text-indigo-600', bg: 'bg-indigo-50' },
-  { key: 'livre', label: 'Livré', color: 'text-gray-400', bg: 'bg-gray-50' },
+  { key: 'livre', label: 'Livré', color: 'text-teal-700', bg: 'bg-teal-100' },
   { key: 'annule', label: 'Annulé', color: 'text-red-400', bg: 'bg-red-50' },
 ];
 
@@ -295,6 +295,7 @@ export default function DevisProPage() {
   const [productDemandScope, setProductDemandScope] = useState<'active' | 'all'>('active');
   const [productDemandSort, setProductDemandSort] = useState<'devis' | 'qty' | 'stock'>('devis');
   const [badgeFilter, setBadgeFilter] = useState<string | null>(null);
+  const [paidFilter, setPaidFilter] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const knownStatuts = useRef<Record<string, string>>({});
 
@@ -627,8 +628,11 @@ export default function DevisProPage() {
     } else if (badgeFilter) {
       list = list.filter((d) => d.badge === badgeFilter);
     }
+    if (paidFilter) {
+      list = list.filter((d) => d.client_pays > 0 && (d.paye_total ?? 0) >= d.client_pays);
+    }
     return list;
-  }, [devisList, activeTab, search, badgeFilter, employeeFilter]);
+  }, [devisList, activeTab, search, badgeFilter, employeeFilter, paidFilter]);
 
   // ── Tab counts ──────────────────────────────────────────────────────────────
   const tabCounts = useMemo(() => {
@@ -1768,8 +1772,14 @@ export default function DevisProPage() {
               >
                 📌 Général
               </button>
+              <button
+                onClick={() => setPaidFilter(!paidFilter)}
+                className={`text-[10px] font-700 px-2.5 py-1 rounded-full transition-colors ${paidFilter ? 'bg-emerald-100 text-emerald-700' : 'text-muted-foreground hover:bg-muted'}`}
+              >
+                💰 Payé
+              </button>
             </div>
-            {badgeFilter && (
+            {(badgeFilter || paidFilter) && (
               <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{filtered.length} devis</span>
             )}
           </div>
@@ -2033,8 +2043,10 @@ export default function DevisProPage() {
                 <button
                   key={devis.id}
                   onClick={() => setSelected(devis)}
-                  className={`w-full text-left bg-white border rounded-2xl p-4 hover:shadow-sm transition-all ${
-                    selected?.id === devis.id ? 'border-primary ring-2 ring-primary/20' : isUrgent ? 'border-orange-200' : 'border-border'
+                  className={`w-full text-left border rounded-2xl p-4 hover:shadow-sm transition-all ${
+                    selected?.id === devis.id ? 'bg-white border-primary ring-2 ring-primary/20' :
+                    devis.statut === 'livre' ? 'bg-teal-50/60 border-teal-200' :
+                    isUrgent ? 'bg-white border-orange-200' : 'bg-white border-border'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">

@@ -278,13 +278,42 @@ export async function GET(req: NextRequest) {
       : Promise.resolve({ data: [] }),
   ]);
 
-  // Build a set of général client_ids that have a validated copy (last 60 days)
-  // Used to auto-stop A/B sequences once the client has placed their order
+  // All client IDs in A/B sequences — used for Général link lookup and validation checks
+  const abClientIds = (seqList ?? [])
+    .filter((s: any) => ['A', 'B'].includes(s.sequence))
+    .map((s: any) => s.client_id)
+    .filter(Boolean);
+
+  // For A/B sequences: prefer the Général's permanent link over any copy link
+  const generalByClientId: Record<string, any> = {};
+  const validatedGeneralClients = new Set<string>();
+  if (abClientIds.length > 0) {
+    const { data: generalDevis } = await supabase
+      .from('devis_pro')
+      .select('id, client_id, client_token')
+      .in('client_id', abClientIds)
+      .eq('is_general', true)
+      .not('client_token', 'is', null);
+    for (const g of generalDevis ?? []) {
+      if (!generalByClientId[g.client_id]) generalByClientId[g.client_id] = g;
+    }
+
+    const since60 = addDays(today, -60);
+    const { data: validatedCopies } = await supabase
+      .from('devis_pro')
+      .select('client_id')
+      .in('client_id', abClientIds)
+      .eq('is_general', false)
+      .in('statut', ['client_valide', 'pret', 'livre', 'valide'])
+      .gte('created_at', since60);
+    for (const c of validatedCopies ?? []) validatedGeneralClients.add(c.client_id);
+  }
+
+  // Also build validated set for non-A/B général sequence devis (D/E with général link)
   const generalSeqClientIds = (seqDevis ?? [])
-    .filter((d: any) => d.is_general)
+    .filter((d: any) => d.is_general && !abClientIds.includes(d.client_id))
     .map((d: any) => d.client_id)
     .filter(Boolean);
-  const validatedGeneralClients = new Set<string>();
   if (generalSeqClientIds.length > 0) {
     const since60 = addDays(today, -60);
     const { data: validatedCopies } = await supabase
@@ -335,7 +364,10 @@ export async function GET(req: NextRequest) {
 
       const itemsArr = devis ? (Array.isArray(devis.items) ? devis.items : []) : [];
       const produits = itemsArr.filter((i: any) => !i.isBonus).slice(0, 6).map((i: any) => i.name).join(', ') || '—';
-      const lienFiche = devis?.client_token ? `${SITE_URL}/devis/${devis.client_token}` : SITE_URL;
+      // For A/B sequences: always prefer the Général's permanent link so the client can re-order freely
+      const generalForClient = ['A', 'B'].includes(seq.sequence) ? generalByClientId[client.id] : null;
+      const preferredToken = generalForClient?.client_token ?? devis?.client_token;
+      const lienFiche = preferredToken ? `${SITE_URL}/devis/${preferredToken}` : SITE_URL;
 
       const daysSinceStart = Math.floor((Date.now() - new Date(seq.started_at).getTime()) / 86400000);
       // First step (nothing sent yet) is always due immediately
