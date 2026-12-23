@@ -1324,21 +1324,40 @@ export default function DevisProPage() {
       .map((i) => `• ${i.name}${i.qty > 1 ? ` x${i.qty}` : ''}`)
       .join('\n');
 
-    const msg = [
-      `Bonjour ${firstName} 🌸`,
-      '',
-      `Chez Le Monde de l'Esthétique, on pense à votre stock avant même que vous ayez à le faire 💅`,
-      '',
-      `Votre prochaine commande est prête :`,
-      itemLines,
-      `💰 *${fmtMoney(devis.client_pays)}*`,
-      '',
-      `👉 Consultez, modifiez si besoin et confirmez en 1 clic :`,
-      link,
-      '',
-      `Sans engagement — vous validez quand vous êtes prête 😊`,
-      `— Le Monde de l'Esthétique, à votre service ✨`,
-    ].join('\n');
+    const msg = devis.is_general
+      ? [
+          `Bonjour ${firstName} 👋`,
+          '',
+          `✨ *Le Monde de l'Esthétique* — Votre partenaire beauté professionnel`,
+          '',
+          `Votre espace commande personnel est prêt 🎯`,
+          '',
+          itemLines ? `Vos essentiels du moment :\n${itemLines}` : '',
+          itemLines ? `💰 *${fmtMoney(devis.client_pays)}*` : '',
+          '',
+          `🔗 *Commandez en 1 clic, à tout moment :*`,
+          link,
+          '',
+          `💎 Tarifs pro exclusifs · Stock premium · Réassort pensé pour vous`,
+          `Modifiez, ajoutez, confirmez — on s'occupe du reste 🤝`,
+          '',
+          `— *Le Monde de l'Esthétique*`,
+        ].filter(l => l !== null).join('\n')
+      : [
+          `Bonjour ${firstName} 🌸`,
+          '',
+          `✨ *Le Monde de l'Esthétique* vous a préparé un devis sur mesure !`,
+          '',
+          `Votre sélection :`,
+          itemLines,
+          `💰 *${fmtMoney(devis.client_pays)}*`,
+          '',
+          `👉 Consultez et confirmez votre commande en 1 clic :`,
+          link,
+          '',
+          `Des questions ? On est là pour vous 💬`,
+          `— *Le Monde de l'Esthétique*, votre partenaire beauté ✨`,
+        ].join('\n');
 
     if (phone) {
       const clean = phone.replace(/\s/g, '');
@@ -3057,7 +3076,11 @@ export default function DevisProPage() {
                   </div>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => { const u = `${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/devis/${selected.client_token}`; sendWhatsAppWithLink(selected, u); }}
+                      onClick={async () => {
+                        const u = `${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/devis/${selected.client_token}`;
+                        await sendWhatsAppWithLink(selected, u);
+                        if (selected.statut === 'brouillon') updateStatut(selected, 'envoye');
+                      }}
                       className="flex-1 px-3 py-1.5 rounded-lg bg-green-500 text-white text-xs font-700 hover:bg-green-600 transition-colors flex items-center justify-center gap-1"
                     >
                       <Icon name="ChatBubbleLeftEllipsisIcon" size={13} />WhatsApp
