@@ -44,6 +44,7 @@ export default function DepotMediaPage() {
   const [uploaderName, setUploaderName] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadMsg, setUploadMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -73,20 +74,57 @@ export default function DepotMediaPage() {
     e.preventDefault();
     if (!file || !uploaderName.trim()) return;
     setUploading(true);
+    setUploadProgress(0);
     setUploadMsg(null);
-    const form = new FormData();
-    form.append('file', file);
-    form.append('uploader_name', uploaderName.trim());
-    const res = await fetch('/api/media-depot', { method: 'POST', body: form });
-    const json = await res.json();
-    setUploading(false);
-    if (!res.ok) {
-      setUploadMsg({ type: 'err', text: json.error ?? 'Erreur upload' });
-    } else {
+
+    try {
+      // Step 1 — get presigned URL
+      const presignRes = await fetch('/api/media-depot/presign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, uploaderName: uploaderName.trim(), mimeType: file.type, sizeBytes: file.size }),
+      });
+      const presignData = await presignRes.json();
+      if (!presignRes.ok) throw new Error(presignData.error ?? 'Erreur presign');
+
+      const { signedUrl, filePath, id } = presignData;
+
+      // Step 2 — upload directly to Supabase with progress
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(`Upload échoué (${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error('Erreur réseau'));
+        xhr.open('PUT', signedUrl);
+        xhr.setRequestHeader('Content-Type', file.type);
+        xhr.send(file);
+      });
+
+      setUploadProgress(100);
+
+      // Step 3 — save record in DB
+      const confirmRes = await fetch('/api/media-depot/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, filePath, fileName: file.name, uploaderName: uploaderName.trim(), mimeType: file.type, sizeBytes: file.size }),
+      });
+      const confirmData = await confirmRes.json();
+      if (!confirmRes.ok) throw new Error(confirmData.error ?? 'Erreur confirmation');
+
       setUploadMsg({ type: 'ok', text: 'Fichier déposé avec succès !' });
       setFile(null);
       if (fileRef.current) fileRef.current.value = '';
       load();
+    } catch (err: any) {
+      setUploadMsg({ type: 'err', text: err?.message ?? 'Erreur upload' });
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
     }
   }
 
@@ -186,8 +224,16 @@ export default function DepotMediaPage() {
               disabled={uploading || !file || !uploaderName.trim()}
               className="px-6 py-2.5 bg-violet-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50 hover:bg-violet-700 transition-colors"
             >
-              {uploading ? 'Envoi en cours...' : 'Déposer'}
+              {uploading ? `Envoi en cours… ${uploadProgress}%` : 'Déposer'}
             </button>
+            {uploading && (
+              <div className="w-full max-w-sm bg-gray-200 rounded-full h-2.5 overflow-hidden">
+                <div
+                  className="bg-violet-600 h-2.5 rounded-full transition-all duration-200"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            )}
             {uploadMsg && (
               <p className={`text-sm font-medium ${uploadMsg.type === 'ok' ? 'text-green-600' : 'text-red-500'}`}>
                 {uploadMsg.type === 'ok' ? '✅' : '❌'} {uploadMsg.text}
