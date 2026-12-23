@@ -1920,6 +1920,22 @@ export default function ProDevisPanel({
                   🔗 Lien
                 </button>
               )}
+              {clientGeneral.client_token && (
+                <button
+                  onClick={() => {
+                    const phone = normalizePhone(client.whatsapp || client.phone || '');
+                    if (!phone) { import('sonner').then(({ toast }) => toast.error('Numéro WhatsApp manquant')); return; }
+                    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lmdecaisse.com';
+                    const link = `${siteUrl}/devis/${clientGeneral.client_token}`;
+                    const msg = `Bonjour ${client.firstName} 🌸\n\nVoici ton lien de commande LMDE PRO ✨ Tu retrouves tes produits habituels, tu ajustes si besoin et tu valides directement :\n\n👉 ${link}\n\nSans engagement — tu valides quand tu es prête 💅`;
+                    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+                  }}
+                  className="px-2 py-1 bg-green-500 text-white rounded-lg text-[10px] font-700 hover:bg-green-600 transition-colors"
+                  title="Envoyer le lien général par WhatsApp"
+                >
+                  📲 WA
+                </button>
+              )}
               <button
                 onClick={() => {
                   if (items.length > 0 && !confirm('Charger le Devis Général ? Le devis actuel sera remplacé.')) return;
