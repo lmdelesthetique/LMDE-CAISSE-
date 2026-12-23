@@ -221,8 +221,10 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
   } else if (especesTotal > 0) {
     paymentMethod = 'especes';
   } else {
-    const uniqueMethods = [...new Set(paiements.map((p: any) => p.method).filter(Boolean))];
-    const m = uniqueMethods[0] || 'virement';
+    // Exclude 'avoir' from primary method — it's tracked separately in store_credit_used
+    // e.g. {avoir: 30, CB: 70} → paymentMethod = 'CB', store_credit_used = 30
+    const nonAvoirMethods = [...new Set(paiements.map((p: any) => p.method).filter((m: any) => m && m !== 'avoir'))];
+    const m = nonAvoirMethods.length > 0 ? nonAvoirMethods[0] : (avoirUsed > 0 ? 'avoir' : 'virement');
     paymentMethod = m === 'carte' ? 'CB' : m === 'sumup' ? 'SumUp' : m === 'stripe' ? 'CB' : m === 'avoir' ? 'store_credit' : m === 'virement' ? 'transfer' : m === 'alma' ? 'Alma' : m;
   }
 
