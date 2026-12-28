@@ -84,7 +84,23 @@ export async function GET(req: NextRequest) {
   if (devisErr) return NextResponse.json({ error: devisErr.message, debug: dbg }, { status: 500 });
   dbg.devis_count = (devisList ?? []).length;
 
-  // For Généraux: always use the Général's own permanent link — no monthly copy needed
+  // For ALL Séq. C clients: if they have a Général registered, prefer that permanent link
+  const allSeqCClientIds = [...new Set((devisList ?? []).map((d: any) => d.client_id).filter(Boolean))];
+  const generalTokenByClientId: Record<string, string> = {};
+  if (allSeqCClientIds.length > 0) {
+    const { data: generaux } = await supabase
+      .from('devis_pro')
+      .select('client_id, client_token')
+      .in('client_id', allSeqCClientIds)
+      .eq('is_general', true)
+      .not('client_token', 'is', null);
+    for (const g of generaux ?? []) {
+      if (g.client_token && !generalTokenByClientId[g.client_id]) {
+        generalTokenByClientId[g.client_id] = g.client_token;
+      }
+    }
+  }
+
   const devisIds = (devisList ?? []).map((d: any) => d.id);
 
   // 3. Load relance logs (last 60 days)
@@ -131,11 +147,13 @@ export async function GET(req: NextRequest) {
         .map((i: any) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`)
         .join(', ') || '—';
       const montant = devis.client_pays ? `${Number(devis.client_pays).toFixed(2)} €` : '—';
-      // For Généraux: always use the permanent link — the client can re-order at any time
-      let clientToken = devis.client_token;
+      // Prefer the client's Général permanent link if they have one, else use this devis's token
+      const generalToken = generalTokenByClientId[client.id];
+      let clientToken = generalToken ?? devis.client_token;
       if (!clientToken) {
         try { clientToken = await ensureClientToken(supabase, devis.id); } catch { /* non-blocking */ }
       }
+      const usesGeneral = Boolean(generalToken);
       const lienFiche = clientToken ? `${SITE_URL}/devis/${clientToken}` : SITE_URL;
       const accomp: string[] = [];
       const devisLogs = sentMap[devis.id] ?? {};
@@ -218,7 +236,7 @@ export async function GET(req: NextRequest) {
             cycle_date: cycleDate,
             overdue: stepDate < today,
             devis_statut: devis.statut,
-            is_general: Boolean(devis.is_general),
+            is_general: usesGeneral || Boolean(devis.is_general),
             corps: subst(tpl.corps + accompagnementSuffix(accomp), vars),
             sujet: tpl.sujet ? subst(tpl.sujet, vars) : null,
             apercu: tpl.apercu ? subst(tpl.apercu, vars) : null,
