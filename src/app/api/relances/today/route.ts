@@ -93,7 +93,8 @@ export async function GET(req: NextRequest) {
       .select('client_id, client_token')
       .in('client_id', allSeqCClientIds)
       .eq('is_general', true)
-      .not('client_token', 'is', null);
+      .not('client_token', 'is', null)
+      .neq('statut', 'annule');
     for (const g of generaux ?? []) {
       if (g.client_token && !generalTokenByClientId[g.client_id]) {
         generalTokenByClientId[g.client_id] = g.client_token;
