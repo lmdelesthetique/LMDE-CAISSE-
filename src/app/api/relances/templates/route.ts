@@ -43,13 +43,13 @@ export async function POST(req: NextRequest) {
 
     // ── Séquence C : Réassort mensuel ──────────────────────────────────────────
     { sequence: 'C', etape: 'j_moins_7', canal: 'whatsapp', delai_jours: -7,  sujet: null, apercu: null, actif: true,
-      corps: `Bonjour {prénom} 🌸\n\nVotre commande habituelle arrive bientôt ! Pensez à passer votre commande de réassort avant le {date}.\n\n{produits}\n\nRépondez à ce message ou contactez-nous pour confirmer 😊\n— LMDE` },
+      corps: `Bonjour {prénom} 🌸\n\nVotre réassort du mois arrive dans 7 jours !\n\nVos produits habituels :\n{produits}\n\nMontant : {montant}\n\nVous pouvez dès maintenant consulter votre fiche, ajuster vos quantités ou ajouter des nouveautés 👇\n{lien_fiche}\n\n— Le Monde de l'Esthétique 💅` },
     { sequence: 'C', etape: 'j_0',       canal: 'whatsapp', delai_jours: 0,   sujet: null, apercu: null, actif: true,
-      corps: `Bonjour {prénom} 💅\n\nC'est le moment de votre réassort mensuel ! Vos produits habituels vous attendent :\n\n{produits}\n\nMontant habituel : {montant} €\n\nConfirmez votre commande en répondant "OUI" ou appelez-nous 📞\n— LMDE` },
-    { sequence: 'C', etape: 'j_plus_3',  canal: 'mail',     delai_jours: 3,   sujet: 'Votre commande de réassort LMDE', apercu: 'Vos produits sont disponibles', actif: true,
-      corps: `Bonjour {prénom},\n\nNous n'avons pas encore reçu votre commande de réassort.\n\nVos produits habituels :\n{produits}\n\nTotal estimé : {montant} €\n\nCommandez en ligne ou contactez-nous directement.\n\nCordialement,\nL'équipe LMDE` },
+      corps: `Bonjour {prénom} 💅\n\nC'est le moment de votre réassort mensuel !\n\nVos produits vous attendent :\n{produits}\n\nTotal habituel : {montant}\n\n👉 Validez ou modifiez votre commande en 1 clic :\n{lien_fiche}\n\nLivraison ou retrait en boutique — vous choisissez 🚚🏪\n\n— Le Monde de l'Esthétique` },
+    { sequence: 'C', etape: 'j_plus_3',  canal: 'mail',     delai_jours: 3,   sujet: 'Votre commande de réassort est prête ✨', apercu: 'Validez en 1 clic depuis votre espace', actif: true,
+      corps: `Bonjour {prénom},\n\nVotre fiche commande habituelle est disponible et attend votre validation.\n\nVos produits habituels :\n{produits}\n\nTotal estimé : {montant}\n\n👉 Accéder à ma fiche : {lien_fiche}\n\nVous pouvez retirer ou ajouter des produits directement depuis votre espace.\n\nCordialement,\nL'équipe Le Monde de l'Esthétique` },
     { sequence: 'C', etape: 'j_plus_15', canal: 'whatsapp', delai_jours: 15,  sujet: null, apercu: null, actif: true,
-      corps: `Bonjour {prénom} ✨\n\nOn espère que vous allez bien ! Votre réassort {date} n'a pas été passé. Nous sommes disponibles si vous avez besoin d'aide ou si votre commande a changé 😊\n— LMDE` },
+      corps: `Bonjour {prénom} ✨\n\nVotre réassort de {date} n'a pas encore été passé — il est encore temps !\n\nVotre fiche est toujours disponible ici 👇\n{lien_fiche}\n\nSi vos besoins ont changé ce mois-ci, vous pouvez modifier la commande directement depuis le lien 😊\n\n— Le Monde de l'Esthétique` },
 
     // ── Séquence D : Dormante (cliente inactive) ────────────────────────────────
     { sequence: 'D', etape: 'j60', canal: 'whatsapp', delai_jours: 60,  sujet: null, apercu: null, actif: true,
