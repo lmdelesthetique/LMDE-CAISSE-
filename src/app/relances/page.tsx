@@ -27,6 +27,7 @@ interface PendingC {
   apercu: string | null;
   lien_fiche: string;
   devis_statut: string;
+  is_general: boolean;
   timeline: Array<{ etape: string; canal: Canal; delai_jours: number; step_date: string; sent_at: string | null; statut: string | null }>;
 }
 
@@ -200,9 +201,10 @@ function RelanceCard({ item, onSent, onIgnored }: {
   const isOverdue = isC && (item as PendingC).overdue;
   const etape = isC ? (item as PendingC).etape : (item as PendingSeq).next_etape;
   const canal = isC ? (item as PendingC).canal : (item as PendingSeq).next_canal;
-  // Devis already used by client — must create a new reassort copy before sending
+  const isGeneral = isC && (item as PendingC).is_general;
+  // Devis already used — block send until a new reassort copy is created (not needed for Généraux)
   const devisStatut = isC ? (item as PendingC).devis_statut : null;
-  const needsNewLink = isC && ['client_valide', 'valide', 'en_preparation', 'pret', 'livre'].includes(devisStatut ?? '') && !newLink;
+  const needsNewLink = isC && !isGeneral && ['client_valide', 'valide', 'en_preparation', 'pret', 'livre'].includes(devisStatut ?? '') && !newLink;
 
   if (done) return null;
 
@@ -216,6 +218,7 @@ function RelanceCard({ item, onSent, onIgnored }: {
             <span className={`text-xs font-700 px-2 py-0.5 rounded-full ${canal === 'whatsapp' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
               {canal === 'whatsapp' ? '📱 WhatsApp' : '✉️ Mail'} · {etapeLabel(etape)}
             </span>
+            {isGeneral && <span className="text-xs font-600 px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">♾ Général</span>}
             {isOverdue && <span className="text-xs font-600 text-orange-600">⚠ En retard</span>}
           </div>
           {isC && <span className="text-xs text-muted-foreground shrink-0">{fmtDate((item as PendingC).step_date)}</span>}
@@ -239,8 +242,8 @@ function RelanceCard({ item, onSent, onIgnored }: {
           <p className="text-xs text-muted-foreground line-clamp-3 whitespace-pre-line">{item.corps}</p>
         </div>
 
-        {/* Warning + create new reassort when devis is closed */}
-        {isC && ['livre', 'annule', 'client_valide', 'pret'].includes((item as PendingC).devis_statut) && !newLink && (
+        {/* Warning + create new reassort when devis is closed (never for Généraux — always reusable) */}
+        {isC && !isGeneral && ['livre', 'annule', 'client_valide', 'pret'].includes((item as PendingC).devis_statut) && !newLink && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
             <p className="text-xs text-amber-700 font-600 mb-2">
               ⚠️ Ce devis est déjà <strong>{(item as PendingC).devis_statut}</strong> — la cliente ne peut plus y répondre.
