@@ -183,6 +183,7 @@ function RelanceCard({ item, onSent, onIgnored }: {
   };
 
   const openWA = () => {
+    if (needsNewLink) { toast.error('Crée d\'abord le nouveau devis réassort avant d\'envoyer'); return; }
     const wa = item.client_wa;
     if (!wa) { toast.error('Pas de numéro WhatsApp'); return; }
     const number = normalizePhone(wa);
@@ -199,6 +200,9 @@ function RelanceCard({ item, onSent, onIgnored }: {
   const isOverdue = isC && (item as PendingC).overdue;
   const etape = isC ? (item as PendingC).etape : (item as PendingSeq).next_etape;
   const canal = isC ? (item as PendingC).canal : (item as PendingSeq).next_canal;
+  // Devis already used by client — must create a new reassort copy before sending
+  const devisStatut = isC ? (item as PendingC).devis_statut : null;
+  const needsNewLink = isC && ['client_valide', 'valide', 'en_preparation', 'pret', 'livre'].includes(devisStatut ?? '') && !newLink;
 
   if (done) return null;
 
@@ -264,8 +268,8 @@ function RelanceCard({ item, onSent, onIgnored }: {
           </div>
         )}
 
-        {/* Devis link — always visible for C and A/B when devis attached */}
-        {!newLink && (() => {
+        {/* Devis link — always visible for C and A/B when devis attached (hide when stale) */}
+        {!newLink && !needsNewLink && (() => {
           const lien = isC ? (item as PendingC).lien_fiche : (item as PendingSeq).lien_fiche;
           if (!lien?.includes('/devis/')) return null;
           return (
@@ -301,15 +305,29 @@ function RelanceCard({ item, onSent, onIgnored }: {
         {/* Actions */}
         <div className="flex gap-2 pt-1">
           {canal === 'whatsapp' ? (
-            <button onClick={openWA}
-              className="flex-1 py-2 bg-emerald-500 text-white rounded-lg text-sm font-700 hover:bg-emerald-600 transition-colors">
-              📱 Ouvrir WhatsApp
-            </button>
+            needsNewLink ? (
+              <button disabled
+                className="flex-1 py-2 bg-gray-200 text-gray-400 rounded-lg text-sm font-700 cursor-not-allowed">
+                ⚠️ Crée d'abord le nouveau devis
+              </button>
+            ) : (
+              <button onClick={openWA}
+                className="flex-1 py-2 bg-emerald-500 text-white rounded-lg text-sm font-700 hover:bg-emerald-600 transition-colors">
+                📱 Ouvrir WhatsApp
+              </button>
+            )
           ) : (
-            <button onClick={() => setShowMail(true)}
-              className="flex-1 py-2 bg-blue-500 text-white rounded-lg text-sm font-700 hover:bg-blue-600 transition-colors">
-              ✉️ Voir & envoyer le mail
-            </button>
+            needsNewLink ? (
+              <button disabled
+                className="flex-1 py-2 bg-gray-200 text-gray-400 rounded-lg text-sm font-700 cursor-not-allowed">
+                ⚠️ Crée d'abord le nouveau devis
+              </button>
+            ) : (
+              <button onClick={() => setShowMail(true)}
+                className="flex-1 py-2 bg-blue-500 text-white rounded-lg text-sm font-700 hover:bg-blue-600 transition-colors">
+                ✉️ Voir & envoyer le mail
+              </button>
+            )
           )}
           <button onClick={async () => {
               try { await onSent(item); setDone(true); }

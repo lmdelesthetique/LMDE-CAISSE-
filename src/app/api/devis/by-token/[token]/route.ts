@@ -42,13 +42,14 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
     // Category products — show all non-inactive products (no price or stock filter)
     if (category && !q) {
-      const { data: products } = await supabase
+      const { data: products, error: catErr } = await supabase
         .from('products')
-        .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color, quantity, price_override)')
+        .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color_name, color_hex, quantity)')
         .or('product_status.neq.inactive,product_status.is.null')
         .eq('category', category)
         .order('name')
         .limit(2000);
+      if (catErr) console.error('[by-token category]', catErr.message);
       return NextResponse.json({ products: products ?? [] });
     }
 
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     // Search — all non-inactive products
     const { data: products } = await supabase
       .from('products')
-      .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color, quantity, price_override)')
+      .select('id, name, ref, sell_price_ttc, image_url, stock, category, colors:product_color_stock(id, color_name, color_hex, quantity)')
       .or('product_status.neq.inactive,product_status.is.null')
       .or(`name.ilike.%${safeQ}%,ref.ilike.%${safeQ}%`)
       .order('name')

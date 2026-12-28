@@ -31,9 +31,9 @@ interface Item {
 
 interface ColorVariant {
   id: string;
-  color: string;
+  color_name: string;
+  color_hex: string | null;
   quantity: number;
-  price_override: number | null;
 }
 
 interface CatalogProduct {
@@ -206,9 +206,9 @@ export default function DevisClientPage() {
   }, []);
 
   const addFromCatalogWithColor = useCallback((p: CatalogProduct, color?: ColorVariant) => {
-    const itemId = color ? `${p.id}__${color.color}` : p.id;
-    const itemName = color ? `${p.name} — ${color.color}` : p.name;
-    const itemPrice = color?.price_override ?? p.sell_price_ttc;
+    const itemId = color ? `${p.id}__${color.color_name}` : p.id;
+    const itemName = color ? `${p.name} — ${color.color_name}` : p.name;
+    const itemPrice = p.sell_price_ttc;
     setItems(prev => {
       const exists = prev.find(i => i.id === itemId);
       if (exists) return prev.map(i => i.id === itemId ? { ...i, qty: i.qty + 1 } : i);
@@ -849,11 +849,11 @@ export default function DevisClientPage() {
                   className="flex items-center justify-between p-3 rounded-xl border border-gray-100 bg-gray-50 hover:border-[#B8960C] hover:bg-amber-50 active:scale-95 transition-all text-left"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-gray-900 leading-tight">{color.color}</p>
+                    <p className="text-sm font-semibold text-gray-900 leading-tight">{color.color_name}</p>
                     <p className="text-[11px] text-gray-400 mt-0.5">{color.quantity} en stock</p>
                   </div>
                   <p className="text-sm font-bold text-[#B8960C]">
-                    {(color.price_override ?? pendingProduct.sell_price_ttc).toFixed(2)} €
+                    {pendingProduct.sell_price_ttc.toFixed(2)} €
                   </p>
                 </button>
               ))}
