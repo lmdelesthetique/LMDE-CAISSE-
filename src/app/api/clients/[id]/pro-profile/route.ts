@@ -80,6 +80,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     accompagnement: body.accompagnement ?? [],
     employe_referent: body.employe_referent ?? null,
     badge: body.badge || null,
+    note_pro: body.note_pro ?? null,
     updated_at: new Date().toISOString(),
   };
 
@@ -160,7 +161,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     statut_commercial: true, prochain_suivi: true, main_activity: true,
     work_location: true, activity_level: true, produits_utilises: true,
     fournisseur_actuel: true, budget_tranche: true, frequence_achat: true,
-    besoin_principal: true, accompagnement: true, employe_referent: true, badge: true,
+    besoin_principal: true, accompagnement: true, employe_referent: true, badge: true, note_pro: true,
   };
   const DEVIS_FIELDS: Record<string, true> = { produits_reassort: true, devis_history: true };
 

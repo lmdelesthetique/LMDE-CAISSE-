@@ -145,6 +145,7 @@ interface ProProfile {
   accompagnement: string[];
   employe_referent: string;
   badge: string;
+  note_pro: string;
 }
 
 const EMPTY_PRO: ProProfile = {
@@ -154,7 +155,7 @@ const EMPTY_PRO: ProProfile = {
   formule_box_proposee: '', date_premier_contact: '', statut_commercial: 'prospect', prochain_suivi: '',
   main_activity: [], work_location: [], activity_level: '', produits_utilises: [],
   fournisseur_actuel: [], budget_tranche: '', frequence_achat: '', besoin_principal: [],
-  accompagnement: [], employe_referent: '', badge: '',
+  accompagnement: [], employe_referent: '', badge: '', note_pro: '',
 };
 
 const CLIENT_BADGES = [
@@ -460,6 +461,7 @@ export default function ClientDetailPanel({
             accompagnement: toArr(profile.accompagnement),
             employe_referent: profile.employe_referent ?? '',
             badge: profile.badge ?? '',
+            note_pro: profile.note_pro ?? '',
           });
           setSavedEmployeReferent(profile.employe_referent ?? '');
           setDevisHistory(profile.devis_history ?? []);
@@ -2067,6 +2069,15 @@ export default function ClientDetailPanel({
                           className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
                       </div>
                     </div>
+                  </div>
+
+                  {/* Note pro */}
+                  <div>
+                    <label className="text-xs font-600 text-muted-foreground block mb-1">Note pro / infos complémentaires</label>
+                    <textarea rows={3} value={proProfile.note_pro}
+                      onChange={(e) => setProProfile((p) => ({ ...p, note_pro: e.target.value }))}
+                      placeholder="Infos complémentaires, habitudes, remarques…"
+                      className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
                   </div>
 
                   {/* Save */}
