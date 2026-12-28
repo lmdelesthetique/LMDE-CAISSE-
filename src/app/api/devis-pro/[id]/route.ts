@@ -308,8 +308,7 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     }
   }
 
-  // Decrement stock — always, even for 0€ devis (items are physically given)
-  // deductStockForDevis is idempotent: safe to call even if already deducted at pret stage
+  // Decrement stock at livre — deductStockForDevis is idempotent via stock_movements_log
   await deductStockForDevis(supabase, devisId);
 
   if (devis.client_id) {
@@ -507,15 +506,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     );
   }
 
-  // Deduct stock at pret — items are physically picked from shelf when order is packed.
-  // deductStockForDevis is idempotent so calling again at livre is harmless.
-  if (!wasAlreadyPret && becomesPret) {
-    deductStockForDevis(supabase, id).catch((e) =>
-      console.error('[devis-pro] stock deduction at pret error:', e)
-    );
-  }
-
-  // Restore stock if devis is cancelled after preparation (pret/livre guards prevent livre cancellation)
+  // Stock is deducted at 'livre' only (inside createReceiptFromDevis above).
+  // Restore stock if devis is cancelled before livre
   const becomesAnnule = body.statut === 'annule';
   const wasAlreadyAnnule = current?.statut === 'annule';
   if (!wasAlreadyAnnule && becomesAnnule) {
