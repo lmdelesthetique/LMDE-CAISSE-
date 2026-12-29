@@ -104,6 +104,21 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     .map(([name, { count, images }]) => ({ name, count, images }))
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 
+  if (devis.is_general && devis.client_id) {
+    const { data: copies } = await supabase
+      .from('devis_pro')
+      .select('id, numero, statut, client_token, items, discount_pct, credit, total_ttc, client_pays, paye_total, client_response, type_expedition, adresse_livraison, created_at, notes')
+      .eq('client_id', devis.client_id)
+      .eq('is_general', false)
+      .neq('statut', 'brouillon')
+      .order('created_at', { ascending: false })
+      .limit(24);
+    const allCopies = copies ?? [];
+    const activeCopy = allCopies.find(c => !['livre', 'annule'].includes(c.statut)) ?? null;
+    const history = allCopies.filter(c => ['livre', 'annule'].includes(c.statut));
+    return NextResponse.json({ devis, categories, activeCopy, history });
+  }
+
   return NextResponse.json({ devis, categories });
 }
 

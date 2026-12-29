@@ -73,6 +73,24 @@ interface DevisData {
   client: { first_name: string; last_name: string } | null;
 }
 
+interface CopyDevis {
+  id: string;
+  numero: string;
+  statut: string;
+  client_token: string;
+  items: any[];
+  discount_pct: number;
+  credit: number;
+  total_ttc: number;
+  client_pays: number;
+  paye_total: number | null;
+  client_response: string | null;
+  type_expedition: string | null;
+  adresse_livraison: string | null;
+  created_at: string;
+  notes: string | null;
+}
+
 function mapItems(raw: any[]): Item[] {
   return (raw ?? []).map((i: any) => ({
     id: i.id || i.productId || String(Math.random()),
@@ -116,6 +134,10 @@ export default function DevisClientPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [activeCopy, setActiveCopy] = useState<CopyDevis | null>(null);
+  const [copyHistory, setCopyHistory] = useState<CopyDevis[]>([]);
+  const [submitToken, setSubmitToken] = useState<string | null>(null);
+  const [copySubmittedBanner, setCopySubmittedBanner] = useState<string | null>(null);
 
   const lsKey = `devis-draft-${token}`;
 
@@ -127,34 +149,53 @@ export default function DevisClientPage() {
         if (data.error) { setErr(data.error); return; }
         setDevis(data.devis);
         setCategories(data.categories ?? []);
-        const mapped = mapItems(data.devis.items ?? []);
-        setOriginalItems(mapped);
+        if (data.activeCopy) setActiveCopy(data.activeCopy);
+        if (data.history) setCopyHistory(data.history ?? []);
 
-        // Restore draft: localStorage takes priority over DB draft_cart
-        let restored: Item[] | null = null;
-        if (data.devis.is_general) {
-          try {
-            const ls = localStorage.getItem(`devis-draft-${token}`);
-            if (ls) { const parsed = JSON.parse(ls); if (Array.isArray(parsed) && parsed.length > 0) restored = mapItems(parsed); }
-          } catch {}
-          if (!restored && Array.isArray(data.devis.draft_cart) && data.devis.draft_cart.length > 0) {
-            restored = mapItems(data.devis.draft_cart);
+        const mapped = mapItems(data.devis.items ?? []);
+        const copy = data.activeCopy as CopyDevis | null;
+        const isInteractive = !!(copy && copy.statut === 'envoye' && !copy.client_response);
+
+        if (isInteractive && copy) {
+          // Active devis sent by admin — load copy items for client to review/modify
+          const copyMapped = mapItems(copy.items ?? []);
+          setItems(copyMapped);
+          setOriginalItems(copyMapped);
+          setSubmitToken(copy.client_token);
+          if (copy.type_expedition) setDeliveryMode(copy.type_expedition as 'retrait' | 'livraison');
+          if (copy.adresse_livraison) {
+            const lines = copy.adresse_livraison.split('\n');
+            setDeliveryStreet(lines[0] ?? '');
+            setDeliveryCityPostal(lines[1] ?? '');
+            const telLine = lines.find((l: string) => l.startsWith('Tél:') || l.startsWith('Tel:'));
+            if (telLine) setDeliveryPhone(telLine.replace(/^T[eé]l:\s*/i, '').trim());
           }
-        }
-        if (restored) { setItems(restored); setDraftRestored(true); } else { setItems(mapped); }
-        if (data.devis.type_expedition) setDeliveryMode(data.devis.type_expedition);
-        const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
-        if (data.devis.adresse_livraison) {
-          // Parse previously-saved structured address (line 1 = street, line 2 = city+postal, line 3 = tel)
-          const lines = data.devis.adresse_livraison.split('\n');
-          setDeliveryStreet(lines[0] ?? '');
-          setDeliveryCityPostal(lines[1] ?? '');
-          const telLine = lines.find((l: string) => l.startsWith('Tél:') || l.startsWith('Tel:'));
-          if (telLine) setDeliveryPhone(telLine.replace(/^T[eé]l:\s*/i, '').trim());
         } else {
-          // Pre-fill from client record (without name or phone)
-          if (cl?.address) setDeliveryStreet(cl.address);
-          if (cl?.city) setDeliveryCityPostal(cl.city);
+          setOriginalItems(mapped);
+          // Restore draft: localStorage takes priority over DB draft_cart
+          let restored: Item[] | null = null;
+          if (data.devis.is_general) {
+            try {
+              const ls = localStorage.getItem(`devis-draft-${token}`);
+              if (ls) { const parsed = JSON.parse(ls); if (Array.isArray(parsed) && parsed.length > 0) restored = mapItems(parsed); }
+            } catch {}
+            if (!restored && Array.isArray(data.devis.draft_cart) && data.devis.draft_cart.length > 0) {
+              restored = mapItems(data.devis.draft_cart);
+            }
+          }
+          if (restored) { setItems(restored); setDraftRestored(true); } else { setItems(mapped); }
+          if (data.devis.type_expedition) setDeliveryMode(data.devis.type_expedition);
+          const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
+          if (data.devis.adresse_livraison) {
+            const lines = data.devis.adresse_livraison.split('\n');
+            setDeliveryStreet(lines[0] ?? '');
+            setDeliveryCityPostal(lines[1] ?? '');
+            const telLine = lines.find((l: string) => l.startsWith('Tél:') || l.startsWith('Tel:'));
+            if (telLine) setDeliveryPhone(telLine.replace(/^T[eé]l:\s*/i, '').trim());
+          } else {
+            if (cl?.address) setDeliveryStreet(cl.address);
+            if (cl?.city) setDeliveryCityPostal(cl.city);
+          }
         }
         // General is never locked — always shows fresh for express ordering
         if (!data.devis.is_general && (data.devis.client_response || ['livre', 'annule'].includes(data.devis.statut))) setSubmitted(true);
@@ -185,7 +226,7 @@ export default function DevisClientPage() {
 
   // Auto-save items to localStorage for Général devis (debounced 1.5s, only when changed)
   useEffect(() => {
-    if (!devis?.is_general || submitted || loading) return;
+    if (!devis?.is_general || submitted || loading || submitToken) return;
     const origSig = originalItems.map(i => `${i.id}:${i.qty}`).sort().join('|');
     const currSig = items.map(i => `${i.id}:${i.qty}`).sort().join('|');
     if (origSig === currSig) {
@@ -197,7 +238,7 @@ export default function DevisClientPage() {
       try { localStorage.setItem(lsKey, JSON.stringify(items)); } catch {}
     }, 1500);
     return () => clearTimeout(timer);
-  }, [items, originalItems, devis?.is_general, submitted, loading, lsKey]);
+  }, [items, originalItems, devis?.is_general, submitted, loading, lsKey, submitToken]);
 
   // Load products for a category
   const openCategory = useCallback(async (catName: string) => {
@@ -226,6 +267,8 @@ export default function DevisClientPage() {
   const clientPays = Math.max(0, totalAfterDiscount);
   const nextTier = getNextTier(rawTotal);
   const gapToNextTier = nextTier ? nextTier.min - rawTotal : 0;
+  const isInteractiveCopy = !!(activeCopy && activeCopy.statut === 'envoye' && !activeCopy.client_response);
+  const isWaitingCopy = !!(activeCopy && !isInteractiveCopy);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const changeQty = useCallback((id: string, delta: number) => {
@@ -301,7 +344,8 @@ export default function DevisClientPage() {
         id: i.id, name: i.name, price: i.price, discountPct: i.discountPct ?? 0,
         qty: i.qty, imageUrl: i.imageUrl, isBonus: i.isBonus, isCustom: i.isCustom,
       }));
-      const res = await fetch(`/api/devis/by-token/${token}`, {
+      const effectiveToken = submitToken || token;
+      const res = await fetch(`/api/devis/by-token/${effectiveToken}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -323,9 +367,18 @@ export default function DevisClientPage() {
       const resJson = await res.json();
       try { localStorage.removeItem(lsKey); } catch {}
       if (resJson.is_general) {
-        // Express order from Général: show success but allow re-ordering
+        // New express order from Général: show success + allow re-ordering
         setExpressCopyNumero(resJson.copy_numero ?? null);
         setSubmitted(true);
+      } else if (submitToken && activeCopy) {
+        // Interactive copy responded: update local state inline, no full-screen
+        const newStatut = type === 'accepted' ? 'client_valide' : 'client_modifie';
+        setActiveCopy({ ...activeCopy, statut: newStatut, client_response: type });
+        setCopySubmittedBanner(activeCopy.numero);
+        setSubmitToken(null);
+        const generalMapped = mapItems(devis?.items ?? []);
+        setItems(generalMapped);
+        setOriginalItems(generalMapped);
       } else {
         setSubmitted(true);
       }
@@ -440,12 +493,30 @@ export default function DevisClientPage() {
       <div className="max-w-lg mx-auto px-4 py-5 pb-52">
         {/* Intro */}
         {devis?.is_general ? (
-          <div className="bg-[#B8960C]/10 border border-[#B8960C]/30 rounded-2xl p-4 mb-5">
-            <p className="text-sm font-bold text-[#8B6F0A] mb-1">📋 Votre commande habituelle</p>
-            <p className="text-sm text-[#8B6F0A]/80 leading-relaxed">
-              Retirez les produits dont vous n&apos;avez pas besoin ce mois-ci, puis validez. Cette page est toujours accessible pour passer une commande express.
-            </p>
-          </div>
+          isInteractiveCopy ? (
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-5">
+              <p className="text-sm font-bold text-blue-800 mb-1">📬 Devis à valider — {activeCopy?.numero}</p>
+              <p className="text-sm text-blue-700/80 leading-relaxed">
+                L&apos;équipe vous a préparé un devis. Vérifiez les articles, ajustez si besoin, puis validez.
+              </p>
+            </div>
+          ) : isWaitingCopy ? (
+            <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 mb-5">
+              <p className="text-sm font-bold text-orange-800 mb-1">⏳ Commande en cours — {activeCopy?.numero}</p>
+              <p className="text-sm text-orange-700/80 leading-relaxed">
+                {activeCopy?.statut === 'pret'
+                  ? 'Votre commande est prête ! L\'équipe vous contactera pour la livraison ou le retrait.'
+                  : 'Votre commande est en cours de préparation. L\'équipe vous contactera prochainement.'}
+              </p>
+            </div>
+          ) : (
+            <div className="bg-[#B8960C]/10 border border-[#B8960C]/30 rounded-2xl p-4 mb-5">
+              <p className="text-sm font-bold text-[#8B6F0A] mb-1">📋 Votre espace commande</p>
+              <p className="text-sm text-[#8B6F0A]/80 leading-relaxed">
+                Retirez les produits dont vous n&apos;avez pas besoin ce mois-ci, puis validez. Cette page est toujours accessible pour passer une commande express.
+              </p>
+            </div>
+          )
         ) : (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
             <p className="text-sm text-amber-800 leading-relaxed">
@@ -454,8 +525,22 @@ export default function DevisClientPage() {
           </div>
         )}
 
+        {/* Copy just submitted — inline confirmation */}
+        {copySubmittedBanner && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-5 flex items-start gap-3">
+            <svg className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-emerald-800">Réponse envoyée — {copySubmittedBanner}</p>
+              <p className="text-sm text-emerald-700 mt-0.5">L&apos;équipe prépare votre commande. Vous pouvez passer une nouvelle commande ci-dessous.</p>
+              <button onClick={() => setCopySubmittedBanner(null)} className="text-xs text-emerald-600 font-semibold mt-1 hover:text-emerald-800">Fermer</button>
+            </div>
+          </div>
+        )}
+
         {/* Draft restored banner */}
-        {draftRestored && devis?.is_general && (
+        {draftRestored && devis?.is_general && !isInteractiveCopy && (
           <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 mb-4 flex items-center justify-between gap-3">
             <p className="text-sm text-blue-800">📌 Votre panier a été restauré depuis votre dernière visite.</p>
             <button
@@ -857,12 +942,51 @@ export default function DevisClientPage() {
             )}
           </div>
         </div>
+
+        {/* Order history */}
+        {copyHistory.length > 0 && (
+          <div className="mt-6">
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Historique des commandes</p>
+            <div className="space-y-3">
+              {copyHistory.map(c => (
+                <div key={c.id} className="bg-white rounded-2xl border border-gray-100 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-gray-900">{c.numero}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {new Date(c.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      </p>
+                    </div>
+                    <span className={`text-xs font-bold px-2 py-1 rounded-full flex-shrink-0 ${
+                      c.statut === 'livre' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
+                    }`}>
+                      {c.statut === 'livre' ? '✅ Livré' : '❌ Annulé'}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between">
+                    <p className="text-xs text-gray-500">{(c.items ?? []).length} article{(c.items ?? []).length > 1 ? 's' : ''}</p>
+                    <p className="text-sm font-bold text-[#B8960C]">{(c.client_pays ?? 0).toFixed(2)} €</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Footer CTAs */}
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4">
         <div className="max-w-lg mx-auto space-y-3">
-          {items.filter(i => !i.isBonus).length === 0 && items.filter(i => i.isBonus).length === 0 ? (
+          {isWaitingCopy ? (
+            <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 text-center">
+              <p className="text-sm font-semibold text-orange-800">⏳ Commande {activeCopy?.numero} en cours</p>
+              <p className="text-xs text-orange-600 mt-1">
+                {activeCopy?.statut === 'pret'
+                  ? 'Votre commande est prête !'
+                  : 'En attente de confirmation de notre équipe.'}
+              </p>
+            </div>
+          ) : items.filter(i => !i.isBonus).length === 0 && items.filter(i => i.isBonus).length === 0 ? (
             <p className="text-center text-sm text-gray-400 py-2">Ajoutez au moins un produit pour valider.</p>
           ) : !hasChanges ? (
             <button
@@ -896,7 +1020,7 @@ export default function DevisClientPage() {
               </button>
             </>
           )}
-          {devis?.is_general && items.length > 0 && (
+          {devis?.is_general && items.length > 0 && !isWaitingCopy && !submitToken && (
             <button
               onClick={saveDraft}
               disabled={savingDraft}
