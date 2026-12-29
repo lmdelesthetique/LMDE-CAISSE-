@@ -180,7 +180,7 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     .from('devis_pro')
     .select(`*, client:clients(id, first_name, last_name, store_credit, total_spent)`)
     .eq('id', devisId)
-    .single();
+    .maybeSingle();
 
   if (fetchErr || !devis) {
     console.error('[devis-pro receipt] fetch error:', fetchErr?.message);
@@ -304,7 +304,20 @@ async function createReceiptFromDevis(supabase: ReturnType<typeof createAdminCli
     } else {
       receipt = receiptData;
       console.log('[devis-pro receipt] created', receipt.ticket_number, 'for devis', devis.numero);
-      await supabase.from('devis_pro').update({ receipt_id: receipt.id }).eq('id', devisId).then(() => {});
+      // Atomic conditional update: only links receipt_id if still null — prevents duplicate linking on concurrent requests
+      const { data: claimed } = await supabase
+        .from('devis_pro')
+        .update({ receipt_id: receipt.id })
+        .eq('id', devisId)
+        .is('receipt_id', null)
+        .select('id')
+        .maybeSingle();
+      if (!claimed) {
+        // A concurrent request already linked a receipt — delete this duplicate
+        console.warn('[devis-pro receipt] concurrent duplicate detected — removing receipt', receipt.id);
+        supabase.from('receipts').delete().eq('id', receipt.id).then(() => {});
+        receipt = null;
+      }
     }
   }
 

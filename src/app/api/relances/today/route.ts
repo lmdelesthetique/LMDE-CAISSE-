@@ -127,7 +127,18 @@ export async function GET(req: NextRequest) {
   // 4. Build pending actions (monthly recurrence)
   const pendingC: any[] = [];
 
+  // Deduplicate: per (client_id, dayOfMonth) keep only the most recent devis (ascending order → last wins)
+  const seenClientCycle = new Map<string, any>();
   for (const devis of devisList ?? []) {
+    const cl = Array.isArray(devis.client) ? devis.client[0] : devis.client;
+    if (!cl?.id) continue;
+    const dom = new Date(String(devis.date_reassort).substring(0, 10) + 'T12:00:00Z').getUTCDate();
+    if (!dom || isNaN(dom)) continue;
+    seenClientCycle.set(`${cl.id}:${dom}`, devis); // later (more recent date) overwrites earlier
+  }
+  const dedupedDevisList = [...seenClientCycle.values()];
+
+  for (const devis of dedupedDevisList) {
     try {
       const client = Array.isArray(devis.client) ? devis.client[0] : devis.client;
       if (!client) continue;
