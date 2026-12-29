@@ -1211,7 +1211,11 @@ export default function DevisProPage() {
       });
       setEditingDevisId(devis.id);
       setEditingDiscountPct(devis.discount_pct ?? 0);
-      setEditingStatut(devis.statut === 'client_modifie' ? 'valide' : devis.statut);
+      setEditingStatut(
+        devis.statut === 'client_modifie' ? 'valide' :
+        devis.statut === 'client_valide' ? 'envoye' :
+        devis.statut
+      );
       setNewDevisClient(devis.client);
       setShowNewDevis(true);
     } catch {
@@ -2151,7 +2155,7 @@ export default function DevisProPage() {
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                {['brouillon', 'envoye', 'en_discussion', 'client_modifie'].includes(selected.statut) && (
+                {['brouillon', 'envoye', 'en_discussion', 'client_valide', 'client_modifie'].includes(selected.statut) && (
                   <button
                     onClick={() => openEditDevis(selected)}
                     disabled={restoringItems}
