@@ -69,6 +69,7 @@ interface DevisData {
   type_expedition: 'livraison' | 'retrait' | null;
   adresse_livraison: string | null;
   is_general: boolean;
+  draft_cart?: any[] | null;
   client: { first_name: string; last_name: string } | null;
 }
 
@@ -112,6 +113,11 @@ export default function DevisClientPage() {
   const [deliveryStreet, setDeliveryStreet] = useState('');
   const [deliveryCityPostal, setDeliveryCityPostal] = useState('');
   const [deliveryPhone, setDeliveryPhone] = useState('');
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  const lsKey = `devis-draft-${token}`;
 
   useEffect(() => {
     if (!token) return;
@@ -122,8 +128,20 @@ export default function DevisClientPage() {
         setDevis(data.devis);
         setCategories(data.categories ?? []);
         const mapped = mapItems(data.devis.items ?? []);
-        setItems(mapped);
         setOriginalItems(mapped);
+
+        // Restore draft: localStorage takes priority over DB draft_cart
+        let restored: Item[] | null = null;
+        if (data.devis.is_general) {
+          try {
+            const ls = localStorage.getItem(`devis-draft-${data.devis.id ?? token}`);
+            if (ls) { const parsed = JSON.parse(ls); if (Array.isArray(parsed) && parsed.length > 0) restored = mapItems(parsed); }
+          } catch {}
+          if (!restored && Array.isArray(data.devis.draft_cart) && data.devis.draft_cart.length > 0) {
+            restored = mapItems(data.devis.draft_cart);
+          }
+        }
+        if (restored) { setItems(restored); setDraftRestored(true); } else { setItems(mapped); }
         if (data.devis.type_expedition) setDeliveryMode(data.devis.type_expedition);
         const cl = Array.isArray(data.devis.client) ? data.devis.client[0] : data.devis.client;
         if (data.devis.adresse_livraison) {
@@ -164,6 +182,15 @@ export default function DevisClientPage() {
       setSearchLoading(false);
     };
   }, [token, searchQ]);
+
+  // Auto-save items to localStorage for Général devis (debounced 1.5s)
+  useEffect(() => {
+    if (!devis?.is_general || submitted || loading) return;
+    const timer = setTimeout(() => {
+      try { localStorage.setItem(lsKey, JSON.stringify(items)); } catch {}
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [items, devis?.is_general, submitted, loading, lsKey]);
 
   // Load products for a category
   const openCategory = useCallback(async (catName: string) => {
@@ -228,6 +255,23 @@ export default function DevisClientPage() {
     addFromCatalogWithColor(p);
   }, [addFromCatalogWithColor]);
 
+  const saveDraft = async () => {
+    if (!devis) return;
+    setSavingDraft(true);
+    try {
+      const res = await fetch(`/api/devis/by-token/${token}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_draft',
+          items: items.map(i => ({ id: i.id, name: i.name, price: i.price, discountPct: i.discountPct, qty: i.qty, imageUrl: i.imageUrl, isBonus: i.isBonus, isCustom: i.isCustom })),
+        }),
+      });
+      if (res.ok) { setDraftSaved(true); setTimeout(() => setDraftSaved(false), 2500); }
+    } catch {}
+    finally { setSavingDraft(false); }
+  };
+
   const submit = async (type: 'accepted' | 'modified') => {
     const payableCount = items.filter(i => !i.isBonus).length;
     if (payableCount === 0 && items.filter(i => i.isBonus).length === 0) {
@@ -264,6 +308,7 @@ export default function DevisClientPage() {
         return;
       }
       const resJson = await res.json();
+      try { localStorage.removeItem(lsKey); } catch {}
       if (resJson.is_general) {
         // Express order from Général: show success but allow re-ordering
         setExpressCopyNumero(resJson.copy_numero ?? null);
@@ -326,12 +371,14 @@ export default function DevisClientPage() {
               setSubmitted(false);
               setExpressCopyNumero(null);
               setItems(originalItems);
+              setDraftRestored(false);
               setDeliveryMode('retrait');
               setDeliveryStreet('');
               setDeliveryCityPostal('');
               setDeliveryPhone('');
               setShowCatalog(false);
               setSearchQ('');
+              try { localStorage.removeItem(lsKey); } catch {}
             }}
             className="px-6 py-3 bg-[#B8960C] text-white rounded-2xl font-bold text-sm hover:opacity-90 transition-opacity"
           >
@@ -391,6 +438,23 @@ export default function DevisClientPage() {
             <p className="text-sm text-amber-800 leading-relaxed">
               Voici votre devis personnalisé. Vous pouvez <strong>retirer des produits</strong> ou en <strong>ajouter depuis notre catalogue</strong>, puis valider directement depuis cette page.
             </p>
+          </div>
+        )}
+
+        {/* Draft restored banner */}
+        {draftRestored && devis?.is_general && (
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 mb-4 flex items-center justify-between gap-3">
+            <p className="text-sm text-blue-800">📌 Votre panier a été restauré depuis votre dernière visite.</p>
+            <button
+              onClick={() => {
+                setItems(originalItems);
+                setDraftRestored(false);
+                try { localStorage.removeItem(lsKey); } catch {}
+              }}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800 whitespace-nowrap flex-shrink-0"
+            >
+              Recommencer
+            </button>
           </div>
         )}
 
@@ -818,6 +882,20 @@ export default function DevisClientPage() {
                 Accepter le devis sans modification
               </button>
             </>
+          )}
+          {devis?.is_general && items.length > 0 && (
+            <button
+              onClick={saveDraft}
+              disabled={savingDraft}
+              className="w-full py-3 rounded-2xl border border-gray-200 text-gray-500 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors disabled:opacity-50"
+            >
+              {savingDraft
+                ? <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+                : draftSaved
+                  ? <>✅ Panier enregistré</>
+                  : <>💾 Enregistrer mon panier pour plus tard</>
+              }
+            </button>
           )}
           <p className="text-[11px] text-center text-gray-400">
             En validant, vous confirmez votre commande auprès de Le Monde de l&apos;Esthétique.

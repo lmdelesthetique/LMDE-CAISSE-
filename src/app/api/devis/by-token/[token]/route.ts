@@ -73,7 +73,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     .select(`
       id, numero, items, discount_pct, credit, total_ttc, client_pays, paye_total,
       free_shipping, statut, client_response, client_responded_at, notes,
-      type_expedition, adresse_livraison, client_id, is_general,
+      type_expedition, adresse_livraison, client_id, is_general, draft_cart,
       client:clients(first_name, last_name, address, city)
     `)
     .eq('client_token', token)
@@ -201,6 +201,9 @@ async function handleGeneralSubmit(
     return NextResponse.json({ error: 'Impossible de créer votre commande. Réessayez.' }, { status: 500 });
   }
 
+  // Clear draft on the Général now that order is placed
+  supabase.from('devis_pro').update({ draft_cart: null }).eq('id', general.id).then(() => {});
+
   // Stop A/B relance sequences — client has just placed their order
   if (general.client_id) stopABSequences(supabase, general.client_id);
 
@@ -245,6 +248,16 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     .maybeSingle();
 
   if (!devis) return NextResponse.json({ error: 'Devis introuvable' }, { status: 404 });
+
+  // ── Save draft (no submit — just persist current cart) ──────────────────────
+  if (body.action === 'save_draft') {
+    const { error } = await supabase
+      .from('devis_pro')
+      .update({ draft_cart: body.items ?? null, updated_at: new Date().toISOString() })
+      .eq('id', devis.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
 
   // ── GÉNÉRAL flow: create a copy instead of modifying the template ──────────
   if ((devis as any).is_general) {
@@ -330,6 +343,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const { error } = await supabase.from('devis_pro').update(patch).eq('id', devis.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Clear draft now that client has submitted
+  supabase.from('devis_pro').update({ draft_cart: null }).eq('id', devis.id).then(() => {});
 
   // Stop A/B relance sequences — client has validated
   if (clientId) stopABSequences(supabase, clientId);
