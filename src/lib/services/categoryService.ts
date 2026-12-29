@@ -29,6 +29,7 @@ export interface CategoryFormData {
   sort_order: number;
 }
 
+// Reads use anon client (public data, no mutation)
 const supabase = createClient();
 
 export async function fetchCategories(): Promise<Category[]> {
@@ -41,30 +42,33 @@ export async function fetchCategories(): Promise<Category[]> {
   return data || [];
 }
 
+// Mutations go through API routes (service role key server-side)
 export async function createCategory(form: CategoryFormData): Promise<Category> {
-  const { data, error } = await supabase
-    .from('categories')
-    .insert([{ ...form, updated_at: new Date().toISOString() }])
-    .select()
-    .single();
-
-  if (error) throw error;
+  const res = await fetch('/api/categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(form),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? 'Erreur création catégorie');
   return data;
 }
 
 export async function updateCategory(id: string, form: Partial<CategoryFormData>): Promise<Category> {
-  const { data, error } = await supabase
-    .from('categories')
-    .update({ ...form, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) throw error;
+  const res = await fetch(`/api/categories/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(form),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? 'Erreur mise à jour catégorie');
   return data;
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  const { error } = await supabase.from('categories').delete().eq('id', id);
-  if (error) throw error;
+  const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error ?? 'Erreur suppression catégorie');
+  }
 }

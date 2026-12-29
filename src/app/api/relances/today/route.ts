@@ -173,8 +173,8 @@ export async function GET(req: NextRequest) {
           const logsForEtape = (devisLogs[tpl.etape] ?? []) as any[];
           const sentThisCycle = logsForEtape.find(
             (log: any) => log.statut === 'envoye' &&
-              log.sent_at.substring(0, 10) >= cycleWindowStart &&
-              log.sent_at.substring(0, 10) <= cycleWindowEnd
+              String(log.sent_at ?? '').substring(0, 10) >= cycleWindowStart &&
+              String(log.sent_at ?? '').substring(0, 10) <= cycleWindowEnd
           );
           return { etape: tpl.etape, canal: tpl.canal, delai_jours: tpl.delai_jours, step_date: stepDate, sent_at: sentThisCycle?.sent_at ?? null, statut: sentThisCycle?.statut ?? null };
         });
@@ -202,8 +202,8 @@ export async function GET(req: NextRequest) {
           const logsForEtape = (devisLogs[tpl.etape] ?? []) as any[];
           const alreadySentThisCycle = logsForEtape.some(
             (log: any) => log.statut === 'envoye' &&
-              log.sent_at.substring(0, 10) >= cycleWindowStart &&
-              log.sent_at.substring(0, 10) <= cycleWindowEnd
+              String(log.sent_at ?? '').substring(0, 10) >= cycleWindowStart &&
+              String(log.sent_at ?? '').substring(0, 10) <= cycleWindowEnd
           );
 
           checkDbg.alreadySent = alreadySentThisCycle;

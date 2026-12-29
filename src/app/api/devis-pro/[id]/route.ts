@@ -414,7 +414,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     .from('devis_pro')
     .select('statut, type_expedition, adresse_livraison, delivery_id, client_id, paiements')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
   // Guard: never change statut of an annulé devis (prevents stale UI from marking it livre)
   if (current?.statut === 'annule' && 'statut' in body && body.statut !== 'annule') {

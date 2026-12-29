@@ -37,8 +37,8 @@ export function normalizePhone(raw: string): string {
   if (digits.startsWith('0') && digits.length === 10) {
     const local = digits.slice(1); // 9 digits
     if (digits.startsWith('0590') || digits.startsWith('0690') || digits.startsWith('0691')) return '590' + local;
-    if (digits.startsWith('069') || digits.startsWith('0596')) return '596' + local;
     if (digits.startsWith('0692') || digits.startsWith('0693')) return '262' + local;
+    if (digits.startsWith('0696') || digits.startsWith('0697') || digits.startsWith('0596')) return '596' + local;
     // France métro (06, 07, 01-05, 08, 09)
     return '33' + local;
   }
