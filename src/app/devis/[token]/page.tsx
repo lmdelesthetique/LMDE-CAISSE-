@@ -134,7 +134,7 @@ export default function DevisClientPage() {
         let restored: Item[] | null = null;
         if (data.devis.is_general) {
           try {
-            const ls = localStorage.getItem(`devis-draft-${data.devis.id ?? token}`);
+            const ls = localStorage.getItem(`devis-draft-${token}`);
             if (ls) { const parsed = JSON.parse(ls); if (Array.isArray(parsed) && parsed.length > 0) restored = mapItems(parsed); }
           } catch {}
           if (!restored && Array.isArray(data.devis.draft_cart) && data.devis.draft_cart.length > 0) {
@@ -183,14 +183,21 @@ export default function DevisClientPage() {
     };
   }, [token, searchQ]);
 
-  // Auto-save items to localStorage for Général devis (debounced 1.5s)
+  // Auto-save items to localStorage for Général devis (debounced 1.5s, only when changed)
   useEffect(() => {
     if (!devis?.is_general || submitted || loading) return;
+    const origSig = originalItems.map(i => `${i.id}:${i.qty}`).sort().join('|');
+    const currSig = items.map(i => `${i.id}:${i.qty}`).sort().join('|');
+    if (origSig === currSig) {
+      // Items back to original — clear draft so no false "restored" banner next visit
+      try { localStorage.removeItem(lsKey); } catch {}
+      return;
+    }
     const timer = setTimeout(() => {
       try { localStorage.setItem(lsKey, JSON.stringify(items)); } catch {}
     }, 1500);
     return () => clearTimeout(timer);
-  }, [items, devis?.is_general, submitted, loading, lsKey]);
+  }, [items, originalItems, devis?.is_general, submitted, loading, lsKey]);
 
   // Load products for a category
   const openCategory = useCallback(async (catName: string) => {
