@@ -3,6 +3,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Image from 'next/image';
+import { Playfair_Display, Jost } from 'next/font/google';
+
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  variable: '--font-playfair',
+  display: 'swap',
+  style: ['normal', 'italic'],
+  weight: ['400', '600'],
+});
+
+const jost = Jost({
+  subsets: ['latin'],
+  variable: '--font-jost',
+  display: 'swap',
+  weight: ['400', '500', '600'],
+});
 
 // ── Budget Pro tiers (same as ProDevisPanel) ──────────────────────────────────
 const TIERS = [
@@ -440,94 +456,91 @@ export default function DevisClientPage() {
   const hasChanges = originalSig !== currentSig;
 
   // ── States ────────────────────────────────────────────────────────────────
+  const fonts = `${playfair.variable} ${jost.variable}`;
+
   if (loading) return (
-    <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center">
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-10 h-10 border-4 border-[#B8960C] border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-gray-500">Chargement du devis…</p>
+    <div className={`${fonts} min-h-screen flex items-center justify-center`} style={{background:'#FFF8F4'}}>
+      <div className="flex flex-col items-center gap-4">
+        <div className="w-10 h-10 rounded-full border-2 animate-spin" style={{borderColor:'#C5A572',borderTopColor:'transparent'}} />
+        <p className="text-sm" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>Chargement…</p>
       </div>
     </div>
   );
 
   if (err) return (
-    <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
+    <div className={`${fonts} min-h-screen flex items-center justify-center p-6`} style={{background:'#FFF8F4'}}>
       <div className="text-center max-w-sm">
-        <div className="text-5xl mb-4">😕</div>
-        <h1 className="text-lg font-bold text-gray-800 mb-2">Devis non disponible</h1>
-        <p className="text-sm text-gray-500">{err}</p>
-        <p className="text-xs text-gray-400 mt-3">Contactez-nous si vous avez besoin d&apos;aide.</p>
+        <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5" style={{background:'#F8E1E5'}}>
+          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="#5E1F36"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" /></svg>
+        </div>
+        <h1 className="text-xl mb-2" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36',fontStyle:'italic'}}>Lien non disponible</h1>
+        <p className="text-sm mb-1" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{err}</p>
+        <p className="text-xs mt-3" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.45}}>Contactez-nous si vous avez besoin d&apos;aide.</p>
       </div>
     </div>
   );
 
   if (submitted) {
-    const clientFirst = (() => { const f = devis?.client?.first_name?.trim() ?? ''; const l = devis?.client?.last_name?.trim() ?? ''; return (f && !/^\d+$/.test(f)) ? f : l || ''; })();
-    // General / express order: show success + allow re-ordering
+    // General / express order: success + allow re-ordering
     if (devis?.is_general) return (
-      <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
-        <div className="text-center max-w-sm">
-          <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
-            <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
+      <div className={`${fonts} min-h-screen flex flex-col items-center justify-center p-6`} style={{background:'#FFF8F4'}}>
+        <div className="text-center max-w-sm w-full">
+          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{background:'#F8E1E5'}}>
+            <svg className="w-9 h-9" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="#5E1F36"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Commande envoyée {clientFirst ? `, ${clientFirst}` : ''} !</h1>
-          {expressCopyNumero && <p className="text-sm font-semibold text-gray-700 mb-1">Référence : {expressCopyNumero}</p>}
-          <p className="text-gray-500 text-sm mb-6">
-            L&apos;équipe Le Monde de l&apos;Esthétique prépare votre commande. 💅
+          <p className="text-[10px] uppercase tracking-widest mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.18em'}}>Le Monde de l&apos;Esthétique</p>
+          <h1 className="text-2xl mb-2" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36',fontStyle:'italic'}}>
+            Merci{clientFirst ? `, ${clientFirst}` : ''}&nbsp;!
+          </h1>
+          {expressCopyNumero && <p className="text-sm font-medium mb-1" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>Réf.&nbsp;{expressCopyNumero}</p>}
+          <p className="text-sm mb-8 leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.65}}>
+            Votre commande est bien reçue. Notre équipe prépare tout avec soin.
           </p>
           <button
             onClick={() => {
-              // Reset to allow another order from the Général
-              setSubmitted(false);
-              setExpressCopyNumero(null);
-              setItems(originalItems);
-              setDraftRestored(false);
-              setDeliveryMode('retrait');
-              setDeliveryStreet('');
-              setDeliveryCityPostal('');
-              setDeliveryPhone('');
-              setShowCatalog(false);
-              setSearchQ('');
-              try { localStorage.removeItem(lsKey); } catch {}
+              setSubmitted(false); setExpressCopyNumero(null); setItems(originalItems);
+              setDraftRestored(false); setDeliveryMode('retrait'); setDeliveryStreet('');
+              setDeliveryCityPostal(''); setDeliveryPhone(''); setShowCatalog(false);
+              setSearchQ(''); try { localStorage.removeItem(lsKey); } catch {}
             }}
-            className="px-6 py-3 bg-[#B8960C] text-white rounded-2xl font-bold text-sm hover:opacity-90 transition-opacity"
+            className="w-full py-4 rounded-2xl text-sm uppercase tracking-widest transition-opacity hover:opacity-90"
+            style={{background:'#5E1F36',color:'#F5EFE6',fontFamily:'var(--font-jost)',fontWeight:500,border:'1px solid #C5A572',letterSpacing:'0.12em'}}
           >
-            🛒 Passer une nouvelle commande
+            Passer une nouvelle commande
           </button>
         </div>
       </div>
     );
     // Standard devis: permanent thank-you page
     return (
-      <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
+      <div className={`${fonts} min-h-screen flex items-center justify-center p-6`} style={{background:'#FFF8F4'}}>
         <div className="text-center max-w-sm">
-          <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
-            <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
+          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{background:'#F8E1E5'}}>
+            <svg className="w-9 h-9" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="#5E1F36"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Merci {clientFirst} !</h1>
-          <p className="text-gray-600 mb-1">Nous avons bien reçu votre réponse.</p>
-          <p className="text-sm text-gray-400 mt-2">
-            L&apos;équipe Le Monde de l&apos;Esthétique prépare votre commande et vous contactera très prochainement. 💅
-          </p>
+          <p className="text-[10px] uppercase tracking-widest mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.18em'}}>Le Monde de l&apos;Esthétique</p>
+          <h1 className="text-2xl mb-2" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36',fontStyle:'italic'}}>
+            Merci, {clientFirst}&nbsp;!
+          </h1>
+          <p className="text-sm mb-1 leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>Nous avons bien reçu votre réponse.</p>
+          <p className="text-sm mt-2 leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.6}}>Notre équipe prépare votre commande et vous contactera très prochainement.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F0E8]">
-      {/* Header premium */}
-      <div className="bg-[#1a1a1a] px-4 py-3 sticky top-0 z-10">
+    <div className={`${fonts} min-h-screen`} style={{background:'#FFF8F4'}}>
+
+      {/* ── Header ───────────────────────────────────────────────────────── */}
+      <div className="px-4 py-3 sticky top-0 z-10" style={{background:'#FFF8F4',borderBottom:'1px solid #C5A572'}}>
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <div>
-            <p className="text-[10px] text-[#B8960C] uppercase tracking-widest font-bold">Le Monde de l&apos;Esthétique</p>
-            <p className="text-[11px] text-white/40 mt-0.5">Espace client</p>
+            <p className="text-sm font-semibold tracking-wide" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>Le Monde de l&apos;Esthétique</p>
+            <p className="text-[10px] uppercase tracking-widest mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.18em'}}>Espace Client</p>
           </div>
-          <div className="w-9 h-9 rounded-full bg-[#B8960C] flex items-center justify-center shadow-lg">
-            <span className="text-sm font-bold text-white">
+          <div className="w-9 h-9 rounded-full flex items-center justify-center" style={{background:'#5E1F36'}}>
+            <span className="text-sm font-semibold" style={{fontFamily:'var(--font-jost)',color:'#F5EFE6'}}>
               {((devis?.client?.first_name?.[0] ?? devis?.client?.last_name?.[0] ?? '?')).toUpperCase()}
             </span>
           </div>
@@ -535,66 +548,66 @@ export default function DevisClientPage() {
       </div>
 
       <div className="max-w-lg mx-auto px-4 pb-52">
-        {/* Hero welcome */}
-        <div className="bg-gradient-to-br from-[#1a1a1a] via-[#2a1f08] to-[#1a1a1a] rounded-b-3xl px-6 pt-6 pb-8 mb-5 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-40 h-40 bg-[#B8960C]/8 rounded-full -translate-y-1/2 translate-x-1/4 pointer-events-none" />
-          <div className="absolute bottom-0 left-6 w-24 h-24 bg-[#B8960C]/5 rounded-full translate-y-1/2 pointer-events-none" />
+
+        {/* ── Hero (bordeaux) ───────────────────────────────────────────── */}
+        <div className="rounded-b-3xl px-6 pt-7 pb-8 mb-6 relative overflow-hidden" style={{background:'#5E1F36'}}>
+          <div className="absolute top-0 right-0 w-40 h-40 rounded-full -translate-y-1/3 translate-x-1/4 pointer-events-none" style={{background:'#C5A572',opacity:0.1}} />
+          <div className="absolute bottom-0 left-0 w-24 h-24 rounded-full translate-y-1/3 -translate-x-1/4 pointer-events-none" style={{background:'#F5EFE6',opacity:0.06}} />
           <div className="relative">
-            <p className="text-[#B8960C] text-[11px] font-bold uppercase tracking-widest mb-2">✦ Votre espace privilégié</p>
-            <h2 className="text-white text-2xl font-bold mb-4">
-              {clientFirst ? `Bonjour, ${clientFirst} 👑` : 'Bonjour 👑'}
+            <p className="text-[10px] uppercase font-medium mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.2em'}}>✦ Votre espace privilégié</p>
+            <h2 className="text-2xl font-semibold mb-5" style={{fontFamily:'var(--font-playfair)',color:'#F5EFE6'}}>
+              {clientFirst ? `Bonjour, ${clientFirst}` : 'Bonjour'}
             </h2>
-            {/* Status pill */}
             {isInteractiveCopy ? (
-              <div className="inline-flex items-center gap-2 bg-blue-500/20 border border-blue-400/30 rounded-full px-3 py-1.5">
-                <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-                <span className="text-blue-300 text-xs font-semibold">Devis en attente — {activeCopy?.numero}</span>
+              <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(197,165,114,0.15)',border:'1px solid rgba(197,165,114,0.35)'}}>
+                <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{background:'#C5A572'}} />
+                <span className="text-xs font-medium" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>Devis en attente — {activeCopy?.numero}</span>
               </div>
             ) : isWaitingCopy ? (
-              <div className="inline-flex items-center gap-2 bg-orange-500/20 border border-orange-400/30 rounded-full px-3 py-1.5">
-                <div className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
-                <span className="text-orange-300 text-xs font-semibold">
-                  {activeCopy?.statut === 'pret' ? '✅ Commande prête !' : '⏳ En préparation'} — {activeCopy?.numero}
+              <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(245,239,230,0.12)',border:'1px solid rgba(245,239,230,0.25)'}}>
+                <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{background:'#F5EFE6',opacity:0.7}} />
+                <span className="text-xs font-medium" style={{fontFamily:'var(--font-jost)',color:'#F5EFE6',opacity:0.75}}>
+                  {activeCopy?.statut === 'pret' ? 'Commande prête' : 'En préparation'} — {activeCopy?.numero}
                 </span>
               </div>
             ) : copySubmittedBanner ? (
-              <div className="inline-flex items-center gap-2 bg-emerald-500/20 border border-emerald-400/30 rounded-full px-3 py-1.5">
-                <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="text-emerald-300 text-xs font-semibold">Commande envoyée — {copySubmittedBanner}</span>
+              <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(197,165,114,0.15)',border:'1px solid rgba(197,165,114,0.35)'}}>
+                <div className="w-1.5 h-1.5 rounded-full" style={{background:'#C5A572'}} />
+                <span className="text-xs font-medium" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>Commande envoyée — {copySubmittedBanner}</span>
               </div>
             ) : devis?.is_general ? (
-              <div className="inline-flex items-center gap-2 bg-[#B8960C]/20 border border-[#B8960C]/30 rounded-full px-3 py-1.5">
-                <div className="w-2 h-2 rounded-full bg-[#B8960C]" />
-                <span className="text-[#B8960C] text-xs font-semibold">✨ Prête à commander</span>
+              <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(197,165,114,0.15)',border:'1px solid rgba(197,165,114,0.35)'}}>
+                <div className="w-1.5 h-1.5 rounded-full" style={{background:'#C5A572'}} />
+                <span className="text-xs font-medium" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>Prête à commander</span>
               </div>
             ) : (
-              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-3 py-1.5">
-                <span className="text-white/70 text-xs font-semibold">Devis personnalisé</span>
+              <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(245,239,230,0.1)',border:'1px solid rgba(245,239,230,0.2)'}}>
+                <span className="text-xs font-medium" style={{fontFamily:'var(--font-jost)',color:'#F5EFE6',opacity:0.7}}>Devis personnalisé</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Context message below hero */}
+        {/* Context messages */}
         {isInteractiveCopy && (
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-5">
-            <p className="text-sm text-blue-800 leading-relaxed">
-              L&apos;équipe vous a préparé un devis. Vérifiez les articles, ajustez si besoin, puis validez directement depuis cette page.
+          <div className="rounded-2xl p-4 mb-5" style={{background:'#F8E1E5',border:'1px solid #E8C9C9'}}>
+            <p className="text-sm leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>
+              Nous avons préparé un devis pour vous. Vérifiez les articles, ajustez si besoin, puis validez.
             </p>
           </div>
         )}
         {isWaitingCopy && (
-          <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 mb-5">
-            <p className="text-sm text-orange-800 leading-relaxed">
+          <div className="rounded-2xl p-4 mb-5" style={{background:'#F5EFE6',borderLeft:'3px solid #C5A572',border:'1px solid rgba(197,165,114,0.4)'}}>
+            <p className="text-sm leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>
               {activeCopy?.statut === 'pret'
-                ? 'Votre commande est prête ! L\'équipe vous contactera pour la livraison ou le retrait.'
-                : 'Votre commande est en cours de préparation. L\'équipe vous contactera prochainement.'}
+                ? 'Votre commande est prête ! Notre équipe vous contactera pour la livraison ou le retrait.'
+                : 'Votre commande est en cours de préparation. Notre équipe vous contactera prochainement.'}
             </p>
           </div>
         )}
         {!devis?.is_general && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
-            <p className="text-sm text-amber-800 leading-relaxed">
+          <div className="rounded-2xl p-4 mb-5" style={{background:'#F8E1E5',border:'1px solid #E8C9C9'}}>
+            <p className="text-sm leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>
               Voici votre devis personnalisé. Vérifiez les articles, ajustez si besoin, puis validez.
             </p>
           </div>
@@ -602,88 +615,79 @@ export default function DevisClientPage() {
 
         {/* Draft restored banner */}
         {draftRestored && devis?.is_general && !isInteractiveCopy && (
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 mb-4 flex items-center justify-between gap-3">
-            <p className="text-sm text-blue-800">📌 Votre panier a été restauré depuis votre dernière visite.</p>
+          <div className="rounded-2xl p-3.5 mb-4 flex items-center justify-between gap-3" style={{background:'#F8E1E5',border:'1px solid #E8C9C9'}}>
+            <p className="text-sm" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>Votre panier a été restauré depuis votre dernière visite.</p>
             <button
-              onClick={() => {
-                setItems(originalItems);
-                setDraftRestored(false);
-                try { localStorage.removeItem(lsKey); } catch {}
-              }}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 whitespace-nowrap flex-shrink-0"
+              onClick={() => { setItems(originalItems); setDraftRestored(false); try { localStorage.removeItem(lsKey); } catch {} }}
+              className="text-xs underline underline-offset-2 whitespace-nowrap flex-shrink-0 hover:opacity-70 transition-opacity"
+              style={{fontFamily:'var(--font-jost)',color:'#C5A572',background:'none',border:'none'}}
             >
               Recommencer
             </button>
           </div>
         )}
 
-        {/* Next Budget Pro tier nudge */}
+        {/* Budget Pro nudge — with real progress bar */}
         {nextTier && gapToNextTier > 0 && gapToNextTier <= 80 && (
-          <div className="bg-gradient-to-r from-amber-400/20 to-amber-300/10 border border-amber-300 rounded-2xl p-4 mb-5">
-            <p className="text-sm font-bold text-amber-800">
-              ✨ Plus que {gapToNextTier.toFixed(0)} € pour obtenir {nextTier.bonus} € offerts !
+          <div className="rounded-2xl p-4 mb-5" style={{background:'#F5EFE6',border:'1px solid rgba(197,165,114,0.4)'}}>
+            <p className="text-sm mb-3" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>
+              Plus que <strong>{gapToNextTier.toFixed(0)} €</strong> pour obtenir {nextTier.bonus} € offerts
             </p>
-            <p className="text-xs text-amber-700 mt-1">Ajoutez des produits depuis le catalogue pour atteindre {nextTier.min} €.</p>
+            <div className="rounded-full overflow-hidden h-1.5" style={{background:'#E8C9C9'}}>
+              <div className="h-full rounded-full transition-all duration-500" style={{background:'#C5A572',width:`${Math.min(100,(rawTotal/nextTier.min)*100).toFixed(1)}%`}} />
+            </div>
+            <div className="flex justify-between mt-1.5">
+              <p className="text-[10px]" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>{rawTotal.toFixed(0)} €</p>
+              <p className="text-[10px]" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>{nextTier.min} €</p>
+            </div>
           </div>
         )}
 
         {/* Notes */}
         {devis?.notes && (
-          <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-4">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Message de l&apos;équipe</p>
-            <p className="text-sm text-gray-700">{devis.notes}</p>
+          <div className="rounded-2xl p-4 mb-4" style={{background:'#FFFFFF',border:'1px solid #F5EFE6',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}>
+            <p className="text-[10px] uppercase tracking-widest mb-2" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.15em'}}>Message de l&apos;équipe</p>
+            <p className="text-sm leading-relaxed" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{devis.notes}</p>
           </div>
         )}
 
-        {/* Items */}
+        {/* ── Items ───────────────────────────────────────────────────── */}
         <div className="space-y-3 mb-5">
           {items.map(item => (
-            <div key={item.id} className={`bg-white rounded-2xl border p-3 flex gap-3 items-center ${item.isBonus ? 'border-emerald-200 bg-emerald-50/30' : 'border-gray-100'}`}>
+            <div key={item.id} className="rounded-2xl p-3 flex gap-3 items-center" style={{background:'#FFFFFF',border:item.isBonus?'1px solid rgba(197,165,114,0.4)':'1px solid #F5EFE6',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}>
               {item.imageUrl ? (
-                <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50">
+                <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0" style={{background:'#F5EFE6'}}>
                   <Image src={item.imageUrl} alt={item.name} width={56} height={56} className="w-full h-full object-cover" />
                 </div>
               ) : (
-                <div className="w-14 h-14 rounded-xl bg-gray-100 flex-shrink-0 flex items-center justify-center text-2xl">💅</div>
+                <div className="w-14 h-14 rounded-xl flex-shrink-0 flex items-center justify-center text-2xl" style={{background:'#F5EFE6'}}>💅</div>
               )}
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-900 leading-tight">{item.name}</p>
+                <p className="text-xs font-medium uppercase leading-tight" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',letterSpacing:'0.06em'}}>{item.name}</p>
                 {item.isBonus ? (
-                  <p className="text-xs text-emerald-600 font-semibold mt-0.5">✨ Offert — inclus dans votre formule</p>
+                  <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>— Offert avec votre commande</p>
                 ) : item.discountPct > 0 ? (
                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <p className="text-xs text-gray-400 line-through">{(item.price * item.qty).toFixed(2)} €</p>
-                    <p className="text-sm text-[#B8960C] font-bold">{(effectivePrice(item) * item.qty).toFixed(2)} €</p>
-                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">-{item.discountPct}%</span>
+                    <p className="text-xs line-through" style={{fontFamily:'var(--font-jost)',color:'#3A1A26',opacity:0.35}}>{(item.price * item.qty).toFixed(2)} €</p>
+                    <p className="text-sm font-semibold" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>{(effectivePrice(item) * item.qty).toFixed(2)} €</p>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full" style={{background:'#F8E1E5',color:'#5E1F36'}}>−{item.discountPct}%</span>
                   </div>
                 ) : (
-                  <p className="text-sm text-[#B8960C] font-bold mt-0.5">{(item.price * item.qty).toFixed(2)} €</p>
+                  <p className="text-sm font-semibold mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>{(item.price * item.qty).toFixed(2)} €</p>
                 )}
               </div>
-
-              {/* Controls — bonus items locked */}
               {item.isBonus ? (
                 <div className="flex-shrink-0">
-                  <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full font-semibold">Offert 🎁</span>
+                  <span className="text-xs font-medium px-2.5 py-1.5 rounded-full" style={{background:'#F5EFE6',color:'#C5A572',fontFamily:'var(--font-jost)'}}>Offert</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
-                    onClick={() => changeQty(item.id, -1)}
-                    className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 hover:bg-red-100 hover:text-red-600 transition-colors"
-                  >
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
-                    </svg>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button onClick={() => changeQty(item.id, -1)} className="w-8 h-8 rounded-full flex items-center justify-center transition-colors hover:opacity-70" style={{border:'1px solid #C5A572',color:'#5E1F36',background:'transparent'}}>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" /></svg>
                   </button>
-                  <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.qty}</span>
-                  <button
-                    onClick={() => changeQty(item.id, +1)}
-                    className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 hover:bg-green-100 hover:text-green-600 transition-colors"
-                  >
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
+                  <span className="text-sm font-semibold text-center" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',minWidth:'20px'}}>{item.qty}</span>
+                  <button onClick={() => changeQty(item.id, +1)} className="w-8 h-8 rounded-full flex items-center justify-center transition-opacity hover:opacity-80" style={{background:'#5E1F36'}}>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="#F5EFE6" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
                   </button>
                 </div>
               )}
@@ -691,88 +695,61 @@ export default function DevisClientPage() {
           ))}
         </div>
 
-        {/* Delivery mode */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-5">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Mode de livraison</p>
+        {/* ── Livraison ─────────────────────────────────────────────────── */}
+        <div className="rounded-2xl p-4 mb-5" style={{background:'#FFFFFF',border:'1px solid #F5EFE6',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}>
+          <p className="text-[10px] uppercase tracking-widest mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.15em'}}>Mode de livraison</p>
           <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => setDeliveryMode('retrait')}
-              className={`py-3 px-3 rounded-xl border-2 text-center transition-all ${
-                deliveryMode === 'retrait'
-                  ? 'border-emerald-500 bg-emerald-50'
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <div className="text-2xl mb-1">🏪</div>
-              <p className={`text-sm font-bold ${deliveryMode === 'retrait' ? 'text-emerald-800' : 'text-gray-700'}`}>Retrait</p>
-              <p className="text-xs text-gray-400">En boutique</p>
+            <button onClick={() => setDeliveryMode('retrait')} className="py-3 px-3 rounded-xl text-center transition-all" style={{border:deliveryMode==='retrait'?'2px solid #5E1F36':'1.5px solid #E8C9C9',background:deliveryMode==='retrait'?'#FFF8F4':'transparent'}}>
+              <div className="text-xl mb-1">🏪</div>
+              <p className="text-sm font-medium" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>Retrait</p>
+              <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>En boutique</p>
             </button>
-            <button
-              onClick={() => setDeliveryMode('livraison')}
-              className={`py-3 px-3 rounded-xl border-2 text-center transition-all ${
-                deliveryMode === 'livraison'
-                  ? 'border-[#B8960C] bg-amber-50'
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <div className="text-2xl mb-1">🚚</div>
-              <p className={`text-sm font-bold ${deliveryMode === 'livraison' ? 'text-amber-800' : 'text-gray-700'}`}>Livraison</p>
-              <p className="text-xs text-gray-400">À domicile</p>
+            <button onClick={() => setDeliveryMode('livraison')} className="py-3 px-3 rounded-xl text-center transition-all" style={{border:deliveryMode==='livraison'?'2px solid #5E1F36':'1.5px solid #E8C9C9',background:deliveryMode==='livraison'?'#FFF8F4':'transparent'}}>
+              <div className="text-xl mb-1">🚚</div>
+              <p className="text-sm font-medium" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>Livraison</p>
+              <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>À domicile</p>
             </button>
           </div>
           {deliveryMode === 'livraison' && (
             <div className="mt-4 space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-gray-500 block mb-1">🏠 Numéro et rue <span className="text-red-500">*</span></label>
-                <input
-                  type="text"
-                  value={deliveryStreet}
-                  onChange={e => setDeliveryStreet(e.target.value)}
-                  placeholder="Ex : 23 rue Victor Hugo"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-gray-500 block mb-1">🏙️ Code postal et ville</label>
-                <input
-                  type="text"
-                  value={deliveryCityPostal}
-                  onChange={e => setDeliveryCityPostal(e.target.value)}
-                  placeholder="Ex : 97200 Fort-de-France"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-gray-500 block mb-1">📞 Téléphone (pour le livreur)</label>
-                <input
-                  type="tel"
-                  value={deliveryPhone}
-                  onChange={e => setDeliveryPhone(e.target.value)}
-                  placeholder="Ex : 0696 10 07 54"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C]"
-                />
-              </div>
+              {[
+                {label:'Numéro et rue',req:true,value:deliveryStreet,set:setDeliveryStreet,ph:'Ex : 23 rue Victor Hugo',type:'text'},
+                {label:'Code postal et ville',req:false,value:deliveryCityPostal,set:setDeliveryCityPostal,ph:'Ex : 97200 Fort-de-France',type:'text'},
+                {label:'Téléphone (pour le livreur)',req:false,value:deliveryPhone,set:setDeliveryPhone,ph:'Ex : 0696 10 07 54',type:'tel'},
+              ].map(({label,req,value,set,ph,type}) => (
+                <div key={label}>
+                  <label className="text-xs font-medium block mb-1.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.7}}>
+                    {label}{req && <span style={{color:'#C2456E'}}> *</span>}
+                  </label>
+                  <input
+                    type={type}
+                    value={value}
+                    onChange={e => set(e.target.value)}
+                    placeholder={ph}
+                    className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all"
+                    style={{border:'1px solid #E8C9C9',fontFamily:'var(--font-jost)',color:'#3A1A26',background:'#FFF8F4'}}
+                  />
+                </div>
+              ))}
             </div>
           )}
         </div>
 
-        {/* Add product */}
+        {/* ── Add product button ─────────────────────────────────────────── */}
         <button
           onClick={() => setShowCatalog(!showCatalog)}
-          style={showCatalog ? undefined : { animation: 'lmde-attract 2.8s ease-in-out infinite' }}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold text-sm flex items-center justify-center gap-2 hover:from-pink-600 hover:to-rose-600 active:scale-[.98] transition-all mb-5 shadow-md"
+          className="w-full py-4 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all mb-5 uppercase tracking-widest"
+          style={{background:'#5E1F36',color:'#F5EFE6',fontFamily:'var(--font-jost)',fontWeight:500,border:'1px solid #C5A572',letterSpacing:'0.12em',...(showCatalog?{}:{animation:'lmde-attract 2.8s ease-in-out infinite'})}}
         >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-          </svg>
-          ✨ Ajouter un produit depuis le catalogue
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+          Ajouter un produit
         </button>
 
         {/* Catalog panel — full-screen overlay on mobile */}
         {showCatalog && (
-          <div className="fixed inset-0 z-40 bg-[#FDF8F0] flex flex-col">
+          <div className="fixed inset-0 z-40 flex flex-col" style={{background:'#FFF8F4'}}>
             {/* Sticky header */}
-            <div className="bg-white border-b border-gray-100 px-4 pt-4 pb-3 sticky top-0 z-10">
+            <div className="px-4 pt-4 pb-3 sticky top-0 z-10" style={{background:'#FFF8F4',borderBottom:'1px solid #E8C9C9'}}>
               <div className="flex items-center gap-3 mb-3">
                 <button
                   onClick={() => {
@@ -788,23 +765,24 @@ export default function DevisClientPage() {
                       setCategoryProducts([]);
                     }
                   }}
-                  className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0"
+                  className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-opacity hover:opacity-70"
+                  style={{background:'#F5EFE6'}}
                 >
-                  <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="#5E1F36">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
                 <div className="flex-1">
-                  <p className="text-sm font-bold text-gray-900">
+                  <p className="text-sm font-semibold" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>
                     {searchQ.length >= 2
-                      ? 'Résultats de recherche'
+                      ? 'Résultats'
                       : catalogView === 'products' && selectedCategory
                         ? selectedCategory
                         : 'Catalogue'}
                   </p>
-                  <p className="text-[11px] text-gray-400">
+                  <p className="text-[10px] uppercase tracking-widest mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.15em'}}>
                     {searchQ.length >= 2
-                      ? `${searchResults.length} produit${searchResults.length > 1 ? 's' : ''} trouvé${searchResults.length > 1 ? 's' : ''}`
+                      ? `${searchResults.length} produit${searchResults.length > 1 ? 's' : ''}`
                       : catalogView === 'products'
                         ? `${categoryProducts.length} produit${categoryProducts.length > 1 ? 's' : ''}`
                         : 'Sélectionne une catégorie'}
@@ -812,7 +790,7 @@ export default function DevisClientPage() {
                 </div>
               </div>
               <div className="relative">
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="#C5A572">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
                 </svg>
                 <input
@@ -820,10 +798,11 @@ export default function DevisClientPage() {
                   placeholder="Rechercher par nom ou référence…"
                   value={searchQ}
                   onChange={e => setSearchQ(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#B8960C] bg-gray-50"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl text-sm outline-none transition-all"
+                  style={{border:'1px solid #E8C9C9',fontFamily:'var(--font-jost)',color:'#3A1A26',background:'#FFFFFF'}}
                 />
                 {(searchLoading || categoryLoading) && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 inline-block w-4 h-4 border-2 border-[#B8960C] border-t-transparent rounded-full animate-spin" />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 inline-block w-4 h-4 rounded-full border-2 animate-spin" style={{borderColor:'#C5A572',borderTopColor:'transparent'}} />
                 )}
               </div>
             </div>
@@ -833,38 +812,37 @@ export default function DevisClientPage() {
 
               {/* Search mode */}
               {searchQ.length > 0 && searchQ.length < 2 ? (
-                <p className="text-sm text-gray-400 text-center py-10">Tapez au moins 2 caractères…</p>
+                <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Tapez au moins 2 caractères…</p>
               ) : searchQ.length >= 2 ? (
                 searchLoading ? (
-                  <p className="text-sm text-gray-400 text-center py-10">Recherche…</p>
+                  <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Recherche…</p>
                 ) : searchResults.length === 0 ? (
-                  <p className="text-sm text-gray-400 text-center py-10">Aucun produit trouvé</p>
+                  <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Aucun produit trouvé</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {searchResults.map(p => {
                       const alreadyInCart = items.find(i => i.id === p.id);
                       return (
                         <button key={p.id} onClick={() => addFromCatalog(p)}
-                          className={`relative flex flex-col rounded-2xl overflow-hidden border text-left transition-all active:scale-95 ${
-                            alreadyInCart ? 'border-[#B8960C] bg-amber-50' : 'border-gray-100 bg-white hover:border-[#B8960C]/40'
-                          }`}
+                          className="relative flex flex-col rounded-2xl overflow-hidden text-left transition-all active:scale-95"
+                          style={{border:alreadyInCart?'1.5px solid #C5A572':'1px solid #F5EFE6',background:alreadyInCart?'#FFF8F4':'#FFFFFF',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}
                         >
                           {alreadyInCart && (
-                            <div className="absolute top-2 right-2 z-10 bg-[#B8960C] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">×{alreadyInCart.qty}</div>
+                            <div className="absolute top-2 right-2 z-10 text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{background:'#C5A572',color:'#FFFFFF',fontFamily:'var(--font-jost)'}}>×{alreadyInCart.qty}</div>
                           )}
-                          <div className="w-full aspect-square bg-gray-50 flex-shrink-0 relative">
+                          <div className="w-full aspect-square flex-shrink-0 relative" style={{background:'#F5EFE6'}}>
                             {p.image_url ? <Image src={p.image_url} alt={p.name} fill className="object-cover" sizes="(max-width: 768px) 50vw, 200px" /> : <div className="w-full h-full flex items-center justify-center text-4xl">💅</div>}
                           </div>
                           <div className="p-2.5 flex flex-col gap-0.5">
-                            <p className="text-xs font-semibold text-gray-900 leading-tight line-clamp-2">{p.name}</p>
+                            <p className="text-xs font-semibold leading-tight line-clamp-2" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{p.name}</p>
                             {(p.sell_price_ttc ?? 0) > 0
-                              ? <p className="text-sm font-bold text-[#B8960C] mt-0.5">{p.sell_price_ttc.toFixed(2)} €</p>
-                              : <p className="text-xs text-gray-400 mt-0.5 italic">Prix sur demande</p>}
-                            <p className={`text-[10px] font-medium ${p.stock <= 0 ? 'text-red-400' : p.stock <= 3 ? 'text-orange-400' : 'text-gray-400'}`}>
+                              ? <p className="text-sm font-bold mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>{p.sell_price_ttc.toFixed(2)} €</p>
+                              : <p className="text-xs mt-0.5 italic" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.35}}>Prix sur demande</p>}
+                            <p className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:p.stock<=0?'#C2456E':p.stock<=3?'#C5A572':'#5E1F36',opacity:p.stock>3?0.4:1}}>
                               {p.stock <= 0 ? 'Rupture' : `${p.stock} en stock`}
                             </p>
                           </div>
-                          <div className={`mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-bold text-center transition-colors ${alreadyInCart ? 'bg-[#B8960C] text-white' : 'bg-gray-100 text-gray-500'}`}>
+                          <div className="mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-center uppercase" style={{background:alreadyInCart?'#C5A572':'#F5EFE6',color:alreadyInCart?'#FFFFFF':'#5E1F36',fontFamily:'var(--font-jost)',letterSpacing:'0.08em'}}>
                             {alreadyInCart ? '✓ Ajouté' : '+ Ajouter'}
                           </div>
                         </button>
@@ -876,17 +854,18 @@ export default function DevisClientPage() {
               /* Categories view */
               ) : catalogView === 'categories' ? (
                 categories.length === 0 ? (
-                  <p className="text-sm text-gray-400 text-center py-10">Catalogue indisponible</p>
+                  <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Catalogue indisponible</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {categories.map(cat => (
                       <button
                         key={cat.name}
                         onClick={() => openCategory(cat.name)}
-                        className="flex flex-col rounded-2xl overflow-hidden border border-gray-100 bg-white text-left transition-all active:scale-95 hover:border-[#B8960C]/40"
+                        className="flex flex-col rounded-2xl overflow-hidden text-left transition-all active:scale-95"
+                        style={{border:'1px solid #F5EFE6',background:'#FFFFFF',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}
                       >
                         {/* Image collage 2×2 */}
-                        <div className="w-full aspect-square bg-gray-50 overflow-hidden">
+                        <div className="w-full aspect-square overflow-hidden" style={{background:'#F5EFE6'}}>
                           {cat.images.length === 0 ? (
                             <div className="w-full h-full flex items-center justify-center text-4xl">💅</div>
                           ) : cat.images.length === 1 ? (
@@ -896,7 +875,7 @@ export default function DevisClientPage() {
                           ) : (
                             <div className="grid grid-cols-2 grid-rows-2 gap-0.5 w-full h-full">
                               {cat.images.slice(0, 4).map((url, idx) => (
-                                <div key={idx} className="relative overflow-hidden bg-gray-100">
+                                <div key={idx} className="relative overflow-hidden" style={{background:'#F5EFE6'}}>
                                   <Image src={url} alt={cat.name} fill className="object-cover" sizes="25vw" />
                                 </div>
                               ))}
@@ -904,10 +883,10 @@ export default function DevisClientPage() {
                           )}
                         </div>
                         <div className="p-2.5">
-                          <p className="text-xs font-bold text-gray-900 leading-tight">{cat.name}</p>
-                          <p className="text-[11px] text-gray-400 mt-0.5">{cat.count} produit{cat.count > 1 ? 's' : ''}</p>
+                          <p className="text-xs font-bold leading-tight" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{cat.name}</p>
+                          <p className="text-[11px] mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>{cat.count} produit{cat.count > 1 ? 's' : ''}</p>
                         </div>
-                        <div className="mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-bold text-center bg-gray-100 text-gray-500">
+                        <div className="mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-center uppercase" style={{background:'#F5EFE6',color:'#5E1F36',fontFamily:'var(--font-jost)',letterSpacing:'0.06em'}}>
                           Voir les produits →
                         </div>
                       </button>
@@ -917,35 +896,34 @@ export default function DevisClientPage() {
 
               /* Products in category */
               ) : categoryLoading ? (
-                <p className="text-sm text-gray-400 text-center py-10">Chargement…</p>
+                <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Chargement…</p>
               ) : categoryProducts.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-10">Aucun produit dans cette catégorie</p>
+                <p className="text-sm text-center py-10" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Aucun produit dans cette catégorie</p>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
                   {categoryProducts.map(p => {
                     const alreadyInCart = items.find(i => i.id === p.id);
                     return (
                       <button key={p.id} onClick={() => addFromCatalog(p)}
-                        className={`relative flex flex-col rounded-2xl overflow-hidden border text-left transition-all active:scale-95 ${
-                          alreadyInCart ? 'border-[#B8960C] bg-amber-50' : 'border-gray-100 bg-white hover:border-[#B8960C]/40'
-                        }`}
+                        className="relative flex flex-col rounded-2xl overflow-hidden text-left transition-all active:scale-95"
+                        style={{border:alreadyInCart?'1.5px solid #C5A572':'1px solid #F5EFE6',background:alreadyInCart?'#FFF8F4':'#FFFFFF',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}
                       >
                         {alreadyInCart && (
-                          <div className="absolute top-2 right-2 z-10 bg-[#B8960C] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">×{alreadyInCart.qty}</div>
+                          <div className="absolute top-2 right-2 z-10 text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{background:'#C5A572',color:'#FFFFFF',fontFamily:'var(--font-jost)'}}>×{alreadyInCart.qty}</div>
                         )}
-                        <div className="w-full aspect-square bg-gray-50 flex-shrink-0 relative">
+                        <div className="w-full aspect-square flex-shrink-0 relative" style={{background:'#F5EFE6'}}>
                           {p.image_url ? <Image src={p.image_url} alt={p.name} fill className="object-cover" sizes="(max-width: 768px) 50vw, 200px" /> : <div className="w-full h-full flex items-center justify-center text-4xl">💅</div>}
                         </div>
                         <div className="p-2.5 flex flex-col gap-0.5">
-                          <p className="text-xs font-semibold text-gray-900 leading-tight line-clamp-2">{p.name}</p>
+                          <p className="text-xs font-semibold leading-tight line-clamp-2" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{p.name}</p>
                           {(p.sell_price_ttc ?? 0) > 0
-                            ? <p className="text-sm font-bold text-[#B8960C] mt-0.5">{p.sell_price_ttc.toFixed(2)} €</p>
-                            : <p className="text-xs text-gray-400 mt-0.5 italic">Prix sur demande</p>}
-                          <p className={`text-[10px] font-medium ${p.stock <= 0 ? 'text-red-400' : p.stock <= 3 ? 'text-orange-400' : 'text-gray-400'}`}>
+                            ? <p className="text-sm font-bold mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>{p.sell_price_ttc.toFixed(2)} €</p>
+                            : <p className="text-xs mt-0.5 italic" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.35}}>Prix sur demande</p>}
+                          <p className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:p.stock<=0?'#C2456E':p.stock<=3?'#C5A572':'#5E1F36',opacity:p.stock>3?0.4:1}}>
                             {p.stock <= 0 ? 'Rupture' : `${p.stock} en stock`}
                           </p>
                         </div>
-                        <div className={`mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-bold text-center transition-colors ${alreadyInCart ? 'bg-[#B8960C] text-white' : 'bg-gray-100 text-gray-500'}`}>
+                        <div className="mx-2.5 mb-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-center uppercase" style={{background:alreadyInCart?'#C5A572':'#F5EFE6',color:alreadyInCart?'#FFFFFF':'#5E1F36',fontFamily:'var(--font-jost)',letterSpacing:'0.08em'}}>
                           {alreadyInCart ? '✓ Ajouté' : '+ Ajouter'}
                         </div>
                       </button>
@@ -958,46 +936,46 @@ export default function DevisClientPage() {
         )}
 
         {/* Summary */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Récapitulatif</p>
+        <div className="rounded-2xl p-4 mb-5" style={{background:'#FFFFFF',border:'1px solid #F5EFE6',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}>
+          <p className="text-[10px] uppercase tracking-widest mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.15em'}}>Récapitulatif</p>
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between text-gray-600">
-              <span>Sous-total ({payableItems.length} article{payableItems.length > 1 ? 's' : ''})</span>
-              <span>{rawTotal.toFixed(2)} €</span>
+            <div className="flex justify-between" style={{color:'#5E1F36',opacity:0.7}}>
+              <span style={{fontFamily:'var(--font-jost)'}}>Sous-total ({payableItems.length} article{payableItems.length > 1 ? 's' : ''})</span>
+              <span style={{fontFamily:'var(--font-jost)'}}>{rawTotal.toFixed(2)} €</span>
             </div>
             {discountPct > 0 && (
-              <div className="flex justify-between text-emerald-600 font-medium">
-                <span>Remise client ({discountPct}%)</span>
-                <span>-{(rawTotal * discountPct / 100).toFixed(2)} €</span>
+              <div className="flex justify-between font-medium" style={{color:'#C5A572'}}>
+                <span style={{fontFamily:'var(--font-jost)'}}>Remise client ({discountPct}%)</span>
+                <span style={{fontFamily:'var(--font-jost)'}}>-{(rawTotal * discountPct / 100).toFixed(2)} €</span>
               </div>
             )}
             {items.filter(i => i.isBonus).length > 0 && (
-              <div className="flex justify-between text-emerald-600 font-medium">
-                <span>✨ Bonus Budget Pro</span>
-                <span>+{credit > 0 ? `${credit.toFixed(2)} €` : `${items.filter(i => i.isBonus).length} article${items.filter(i => i.isBonus).length > 1 ? 's' : ''}`} offert{items.filter(i => i.isBonus).length > 1 ? 's' : ''}</span>
+              <div className="flex justify-between font-medium" style={{color:'#C5A572'}}>
+                <span style={{fontFamily:'var(--font-jost)'}}>✨ Bonus Budget Pro</span>
+                <span style={{fontFamily:'var(--font-jost)'}}>+{credit > 0 ? `${credit.toFixed(2)} €` : `${items.filter(i => i.isBonus).length} article${items.filter(i => i.isBonus).length > 1 ? 's' : ''}`} offert{items.filter(i => i.isBonus).length > 1 ? 's' : ''}</span>
               </div>
             )}
-            <div className="flex justify-between text-gray-600">
-              <span>Mode</span>
-              <span className="font-medium">{deliveryMode === 'livraison' ? '🚚 Livraison' : '🏪 Retrait boutique'}</span>
+            <div className="flex justify-between" style={{color:'#5E1F36',opacity:0.7}}>
+              <span style={{fontFamily:'var(--font-jost)'}}>Mode</span>
+              <span className="font-medium" style={{fontFamily:'var(--font-jost)'}}>{deliveryMode === 'livraison' ? '🚚 Livraison' : '🏪 Retrait boutique'}</span>
             </div>
-            <div className="flex justify-between text-gray-600">
-              <span>Frais de port</span>
-              <span>{devis?.free_shipping ? '✅ Gratuits' : deliveryMode === 'retrait' ? '✅ Gratuit' : 'À définir'}</span>
+            <div className="flex justify-between" style={{color:'#5E1F36',opacity:0.7}}>
+              <span style={{fontFamily:'var(--font-jost)'}}>Frais de port</span>
+              <span style={{fontFamily:'var(--font-jost)'}}>{devis?.free_shipping ? '✅ Gratuits' : deliveryMode === 'retrait' ? '✅ Gratuit' : 'À définir'}</span>
             </div>
-            <div className="border-t border-gray-100 pt-2 flex justify-between font-bold text-gray-900">
-              <span>Total</span>
-              <span className="text-xl text-[#B8960C]">{clientPays.toFixed(2)} €</span>
+            <div className="pt-2 flex justify-between font-bold" style={{borderTop:'1px solid #F5EFE6'}}>
+              <span style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>Total</span>
+              <span className="text-xl" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>{clientPays.toFixed(2)} €</span>
             </div>
             {(devis?.paye_total ?? 0) > 0 && (
               <>
-                <div className="flex justify-between text-emerald-600 font-medium">
-                  <span>Acompte versé</span>
-                  <span>-{(devis!.paye_total).toFixed(2)} €</span>
+                <div className="flex justify-between font-medium" style={{color:'#C5A572'}}>
+                  <span style={{fontFamily:'var(--font-jost)'}}>Acompte versé</span>
+                  <span style={{fontFamily:'var(--font-jost)'}}>-{(devis!.paye_total).toFixed(2)} €</span>
                 </div>
-                <div className="flex justify-between font-bold text-orange-600 border-t border-gray-100 pt-2">
-                  <span>Reste à payer</span>
-                  <span>{Math.max(0, clientPays - devis!.paye_total).toFixed(2)} €</span>
+                <div className="flex justify-between font-bold pt-2" style={{borderTop:'1px solid #F5EFE6',color:'#5E1F36'}}>
+                  <span style={{fontFamily:'var(--font-jost)'}}>Reste à payer</span>
+                  <span style={{fontFamily:'var(--font-jost)'}}>{Math.max(0, clientPays - devis!.paye_total).toFixed(2)} €</span>
                 </div>
               </>
             )}
@@ -1006,54 +984,54 @@ export default function DevisClientPage() {
 
         {/* Order history — accordion */}
         {copyHistory.length > 0 && (
-          <div className="mt-8">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-1 h-5 bg-[#B8960C] rounded-full" />
-              <p className="text-sm font-bold text-gray-900">Historique des commandes</p>
-              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full font-semibold">{copyHistory.length}</span>
+          <div className="mt-8 mb-5">
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-1 h-5 rounded-full" style={{background:'#C5A572'}} />
+              <p className="text-sm font-semibold" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>Historique des commandes</p>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{fontFamily:'var(--font-jost)',background:'#F5EFE6',color:'#C5A572'}}>{copyHistory.length}</span>
             </div>
             <div className="space-y-2">
               {copyHistory.map(c => (
-                <div key={c.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                <div key={c.id} className="rounded-2xl overflow-hidden" style={{background:'#FFFFFF',border:'1px solid #F5EFE6',boxShadow:'0 1px 6px rgba(94,31,54,0.04)'}}>
                   <button
                     onClick={() => setExpandedHistoryId(expandedHistoryId === c.id ? null : c.id)}
-                    className="w-full px-4 py-4 flex items-center gap-3 text-left active:bg-gray-50 transition-colors"
+                    className="w-full px-4 py-4 flex items-center gap-3 text-left transition-opacity hover:opacity-80"
                   >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 ${c.statut === 'livre' ? 'bg-emerald-50' : 'bg-gray-50'}`}>
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0" style={{background:c.statut==='livre'?'#F8E1E5':'#F5EFE6'}}>
                       {c.statut === 'livre' ? '✅' : '❌'}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-gray-900">{c.numero}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">
+                      <p className="text-sm font-bold" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{c.numero}</p>
+                      <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>
                         {new Date(c.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
                         {' · '}
                         {(c.items ?? []).length} article{(c.items ?? []).length > 1 ? 's' : ''}
                       </p>
                     </div>
                     <div className="flex flex-col items-end flex-shrink-0">
-                      <p className="text-sm font-bold text-[#B8960C]">{(c.client_pays ?? 0).toFixed(2)} €</p>
-                      <svg className={`w-4 h-4 text-gray-400 mt-1 transition-transform duration-200 ${expandedHistoryId === c.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <p className="text-sm font-bold" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>{(c.client_pays ?? 0).toFixed(2)} €</p>
+                      <svg className={`w-4 h-4 mt-1 transition-transform duration-200 ${expandedHistoryId === c.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="#C5A572">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                       </svg>
                     </div>
                   </button>
                   {expandedHistoryId === c.id && (
-                    <div className="border-t border-gray-50 px-4 pb-4">
+                    <div className="px-4 pb-4" style={{borderTop:'1px solid #F5EFE6'}}>
                       <div className="space-y-3 mt-3">
                         {mapItems(c.items).map((item, idx) => (
                           <div key={idx} className="flex items-center gap-3">
                             {item.imageUrl ? (
-                              <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50 border border-gray-100">
+                              <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0" style={{background:'#F5EFE6',border:'1px solid #F5EFE6'}}>
                                 <Image src={item.imageUrl} alt={item.name} width={44} height={44} className="w-full h-full object-cover" />
                               </div>
                             ) : (
-                              <div className="w-11 h-11 rounded-xl bg-gray-100 flex-shrink-0 flex items-center justify-center text-xl">💅</div>
+                              <div className="w-11 h-11 rounded-xl flex-shrink-0 flex items-center justify-center text-xl" style={{background:'#F5EFE6'}}>💅</div>
                             )}
                             <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-gray-800 leading-tight">{item.name}</p>
-                              <p className="text-xs text-gray-400 mt-0.5">
+                              <p className="text-xs font-semibold leading-tight" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{item.name}</p>
+                              <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>
                                 x{item.qty}
-                                {item.discountPct > 0 && <span className="ml-1 text-emerald-600">-{item.discountPct}%</span>}
+                                {item.discountPct > 0 && <span className="ml-1" style={{color:'#C5A572'}}>-{item.discountPct}%</span>}
                                 {' · '}{(item.price * (1 - item.discountPct / 100) * item.qty).toFixed(2)} €
                               </p>
                             </div>
@@ -1062,12 +1040,13 @@ export default function DevisClientPage() {
                       </div>
                       <button
                         onClick={() => downloadHistoryPdf(c)}
-                        className="mt-4 w-full py-3 rounded-xl bg-[#1a1a1a] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-gray-800 active:scale-[.98] transition-all"
+                        className="mt-4 w-full py-3 rounded-xl text-xs font-semibold uppercase tracking-widest flex items-center justify-center gap-2 transition-opacity hover:opacity-80"
+                        style={{background:'#5E1F36',color:'#F5EFE6',fontFamily:'var(--font-jost)',border:'1px solid #C5A572',letterSpacing:'0.1em'}}
                       >
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        Télécharger le récapitulatif PDF
+                        Télécharger PDF
                       </button>
                     </div>
                   )}
@@ -1079,28 +1058,29 @@ export default function DevisClientPage() {
       </div>
 
       {/* Footer CTAs */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4">
+      <div className="fixed bottom-0 left-0 right-0 p-4" style={{background:'#FFF8F4',borderTop:'1px solid #C5A572'}}>
         <div className="max-w-lg mx-auto space-y-3">
           {isWaitingCopy ? (
-            <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 text-center">
-              <p className="text-sm font-semibold text-orange-800">⏳ Commande {activeCopy?.numero} en cours</p>
-              <p className="text-xs text-orange-600 mt-1">
+            <div className="rounded-xl p-4 text-center" style={{background:'#F5EFE6',border:'1px solid rgba(197,165,114,0.4)'}}>
+              <p className="text-sm font-semibold" style={{fontFamily:'var(--font-jost)',color:'#5E1F36'}}>Commande {activeCopy?.numero} en cours</p>
+              <p className="text-xs mt-1" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.6}}>
                 {activeCopy?.statut === 'pret'
                   ? 'Votre commande est prête !'
                   : 'En attente de confirmation de notre équipe.'}
               </p>
             </div>
           ) : items.filter(i => !i.isBonus).length === 0 && items.filter(i => i.isBonus).length === 0 ? (
-            <p className="text-center text-sm text-gray-400 py-2">Ajoutez au moins un produit pour valider.</p>
+            <p className="text-center text-sm py-2" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>Ajoutez au moins un produit pour valider.</p>
           ) : !hasChanges ? (
             <button
               onClick={() => submit('accepted')}
               disabled={submitting}
-              className="w-full py-4 rounded-2xl bg-emerald-500 text-white font-bold text-base flex items-center justify-center gap-2 hover:bg-emerald-600 transition-colors disabled:opacity-50"
+              className="w-full py-4 rounded-2xl text-sm uppercase tracking-widest flex items-center justify-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-50"
+              style={{background:'#5E1F36',color:'#F5EFE6',fontFamily:'var(--font-jost)',fontWeight:500,border:'1px solid #C5A572',letterSpacing:'0.12em'}}
             >
               {submitting
-                ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                : <><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>Accepter le devis</>
+                ? <div className="w-5 h-5 border-2 rounded-full animate-spin" style={{borderColor:'#F5EFE6',borderTopColor:'transparent'}} />
+                : <><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>Valider la commande — {clientPays.toFixed(2)} €</>
               }
             </button>
           ) : (
@@ -1108,19 +1088,21 @@ export default function DevisClientPage() {
               <button
                 onClick={() => submit('modified')}
                 disabled={submitting}
-                className="w-full py-4 rounded-2xl bg-[#B8960C] text-white font-bold text-base flex items-center justify-center gap-2 hover:bg-[#9B7A08] transition-colors disabled:opacity-50"
+                className="w-full py-4 rounded-2xl text-sm uppercase tracking-widest flex items-center justify-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{background:'#5E1F36',color:'#F5EFE6',fontFamily:'var(--font-jost)',fontWeight:500,border:'1px solid #C5A572',letterSpacing:'0.12em'}}
               >
                 {submitting
-                  ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ? <div className="w-5 h-5 border-2 rounded-full animate-spin" style={{borderColor:'#F5EFE6',borderTopColor:'transparent'}} />
                   : <><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>Valider mes modifications — {clientPays.toFixed(2)} €</>
                 }
               </button>
               <button
                 onClick={() => submit('accepted')}
                 disabled={submitting}
-                className="w-full py-3 rounded-2xl border border-emerald-300 text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition-colors"
+                className="w-full py-3 rounded-2xl text-sm uppercase tracking-widest transition-opacity hover:opacity-80"
+                style={{border:'1px solid rgba(94,31,54,0.3)',color:'#5E1F36',fontFamily:'var(--font-jost)',fontWeight:500,background:'transparent',letterSpacing:'0.1em'}}
               >
-                Accepter le devis sans modification
+                Accepter sans modification
               </button>
             </>
           )}
@@ -1128,17 +1110,18 @@ export default function DevisClientPage() {
             <button
               onClick={saveDraft}
               disabled={savingDraft}
-              className="w-full py-3 rounded-2xl border border-gray-200 text-gray-500 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              className="w-full py-3 rounded-2xl text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-80 disabled:opacity-50"
+              style={{border:'1px solid #E8C9C9',color:'#5E1F36',fontFamily:'var(--font-jost)',background:'transparent'}}
             >
               {savingDraft
-                ? <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+                ? <div className="w-4 h-4 border-2 rounded-full animate-spin" style={{borderColor:'#C5A572',borderTopColor:'transparent'}} />
                 : draftSaved
                   ? <>✅ Panier enregistré</>
-                  : <>💾 Enregistrer mon panier pour plus tard</>
+                  : <>💾 Enregistrer mon panier</>
               }
             </button>
           )}
-          <p className="text-[11px] text-center text-gray-400">
+          <p className="text-[11px] text-center" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.35}}>
             En validant, vous confirmez votre commande auprès de Le Monde de l&apos;Esthétique.
           </p>
         </div>
@@ -1147,17 +1130,17 @@ export default function DevisClientPage() {
       {/* ── Color variant picker bottom-sheet ───────────────────────────────── */}
       {pendingProduct && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setPendingProduct(null)} />
-          <div className="relative bg-white rounded-t-3xl w-full max-w-lg p-6 pb-10 shadow-2xl">
-            <div className="flex items-center gap-3 mb-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPendingProduct(null)} />
+          <div className="relative rounded-t-3xl w-full max-w-lg p-6 pb-10 shadow-2xl" style={{background:'#FFF8F4'}}>
+            <div className="flex items-center gap-3 mb-5">
               {pendingProduct.image_url && (
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50">
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0" style={{background:'#F5EFE6'}}>
                   <Image src={pendingProduct.image_url} alt={pendingProduct.name} fill className="object-cover" sizes="56px" />
                 </div>
               )}
               <div>
-                <p className="text-sm font-bold text-gray-900 leading-tight">{pendingProduct.name}</p>
-                <p className="text-xs text-gray-400 mt-0.5">Choisissez une couleur / déclinaison</p>
+                <p className="text-sm font-semibold leading-tight" style={{fontFamily:'var(--font-playfair)',color:'#5E1F36'}}>{pendingProduct.name}</p>
+                <p className="text-xs mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.5}}>Choisissez une couleur / déclinaison</p>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto">
@@ -1165,13 +1148,14 @@ export default function DevisClientPage() {
                 <button
                   key={color.id}
                   onClick={() => { addFromCatalogWithColor(pendingProduct, color); setPendingProduct(null); }}
-                  className="flex items-center justify-between p-3 rounded-xl border border-gray-100 bg-gray-50 hover:border-[#B8960C] hover:bg-amber-50 active:scale-95 transition-all text-left"
+                  className="flex items-center justify-between p-3 rounded-xl transition-all active:scale-95 text-left"
+                  style={{border:'1px solid #E8C9C9',background:'#FFFFFF'}}
                 >
                   <div>
-                    <p className="text-sm font-semibold text-gray-900 leading-tight">{color.color_name}</p>
-                    <p className="text-[11px] text-gray-400 mt-0.5">{color.quantity} en stock</p>
+                    <p className="text-sm font-semibold leading-tight" style={{fontFamily:'var(--font-jost)',color:'#3A1A26'}}>{color.color_name}</p>
+                    <p className="text-[11px] mt-0.5" style={{fontFamily:'var(--font-jost)',color:'#5E1F36',opacity:0.4}}>{color.quantity} en stock</p>
                   </div>
-                  <p className="text-sm font-bold text-[#B8960C]">
+                  <p className="text-sm font-bold" style={{fontFamily:'var(--font-jost)',color:'#C5A572'}}>
                     {pendingProduct.sell_price_ttc.toFixed(2)} €
                   </p>
                 </button>
@@ -1179,7 +1163,8 @@ export default function DevisClientPage() {
             </div>
             <button
               onClick={() => setPendingProduct(null)}
-              className="mt-4 w-full py-3 rounded-xl border border-gray-200 text-sm text-gray-500 hover:bg-gray-50 transition-colors"
+              className="mt-4 w-full py-3 rounded-xl text-sm uppercase tracking-widest transition-opacity hover:opacity-70"
+              style={{border:'1px solid #E8C9C9',color:'#5E1F36',fontFamily:'var(--font-jost)',fontWeight:500,background:'transparent',letterSpacing:'0.1em'}}
             >
               Annuler
             </button>
