@@ -354,6 +354,30 @@ function FicheProFormContent({ profile, setProfile }: { profile: ProProfile; set
   );
 }
 
+// ── New client form state ─────────────────────────────────────────────────────
+const EMPTY_NEW_CLIENT = {
+  firstName: '', lastName: '', clientType: 'professionnel', gender: 'not_specified',
+  phone: '', whatsapp: '', email: '', loyaltyDiscountType: '', loyaltyDiscountValue: 0,
+  dateOfBirth: '', address: '', postalCode: '', city: '', country: 'Martinique',
+  acquisitionSource: '', notes: '',
+};
+
+const CLIENT_TYPE_OPTIONS = [
+  { value: 'particulier', label: 'Particulier' }, { value: 'professionnel', label: 'Professionnel' },
+  { value: 'vip', label: 'VIP' }, { value: 'abonne', label: 'Abonné' },
+];
+const GENDER_OPTIONS = [
+  { value: 'female', label: 'Femme' }, { value: 'male', label: 'Homme' },
+  { value: 'other', label: 'Autre' }, { value: 'not_specified', label: 'Non précisé' },
+];
+const DISCOUNT_OPTIONS = [
+  { value: '', label: 'Aucune remise' }, { value: 'pro_5', label: 'Pro -5%' },
+  { value: 'pro_10', label: 'Pro -10%' }, { value: 'pro_15', label: 'Pro -15%' },
+  { value: 'vip', label: 'Avantages VIP' }, { value: 'custom', label: 'Remise personnalisée' },
+];
+const COUNTRY_OPTIONS = ['Martinique', 'Guadeloupe', 'Guyane', 'La Réunion', 'Mayotte', 'France', 'Autre'];
+const ACQ_OPTIONS = ['Instagram', 'TikTok', 'Facebook', 'Bouche à oreille', 'Parrainage', 'Google', 'WhatsApp', 'Shopify', 'Autre'];
+
 // ── Main modal ────────────────────────────────────────────────────────────────
 interface Client { id: string; firstName: string; lastName: string; first_name?: string; last_name?: string; }
 
@@ -366,7 +390,7 @@ interface FicheProModalProps {
 }
 
 export default function FicheProModal({ open, onClose, initialClient, embedded, onSaved }: FicheProModalProps) {
-  const [step, setStep] = useState<'picker' | 'form'>(initialClient ? 'form' : 'picker');
+  const [step, setStep] = useState<'picker' | 'form' | 'new_client'>(initialClient ? 'form' : 'picker');
   const [client, setClient] = useState<Client | null>(initialClient ?? null);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<Client[]>([]);
@@ -375,16 +399,66 @@ export default function FicheProModal({ open, onClose, initialClient, embedded, 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [newClientForm, setNewClientForm] = useState(EMPTY_NEW_CLIENT);
+  const [creatingClient, setCreatingClient] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const setNC = (field: string, value: any) => setNewClientForm(p => ({ ...p, [field]: value }));
 
   useEffect(() => {
-    if (!open) { setStep(initialClient ? 'form' : 'picker'); setSearch(''); setResults([]); setSaved(false); }
-    else if (open) setTimeout(() => searchRef.current?.focus(), 100);
+    if (!open) {
+      setStep(initialClient ? 'form' : 'picker');
+      setSearch(''); setResults([]); setSaved(false);
+      setNewClientForm(EMPTY_NEW_CLIENT);
+    } else if (open && step === 'picker') {
+      setTimeout(() => searchRef.current?.focus(), 100);
+    }
   }, [open, initialClient]);
 
   useEffect(() => {
     if (initialClient) { setClient(initialClient); setStep('form'); }
   }, [initialClient]);
+
+  const handleCreateClient = async () => {
+    if (!newClientForm.firstName.trim() || !newClientForm.lastName.trim()) return;
+    setCreatingClient(true);
+    try {
+      const res = await fetch('/api/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          first_name: newClientForm.firstName.trim(),
+          last_name: newClientForm.lastName.trim(),
+          client_type: newClientForm.clientType,
+          gender: newClientForm.gender,
+          phone: newClientForm.phone.trim() || null,
+          whatsapp: newClientForm.whatsapp.trim() || null,
+          email: newClientForm.email.trim() || null,
+          loyalty_discount_type: newClientForm.loyaltyDiscountType || null,
+          loyalty_discount_value: newClientForm.loyaltyDiscountValue || 0,
+          date_of_birth: newClientForm.dateOfBirth || null,
+          address: newClientForm.address.trim() || null,
+          postal_code: newClientForm.postalCode.trim() || null,
+          city: newClientForm.city.trim() || null,
+          country: newClientForm.country || 'Martinique',
+          acquisition_source: newClientForm.acquisitionSource || null,
+          notes: newClientForm.notes.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) { toast.error(data.error ?? 'Erreur création client'); return; }
+      const created = data.client ?? data;
+      const newClient: Client = {
+        id: created.id,
+        firstName: created.first_name ?? newClientForm.firstName,
+        lastName: created.last_name ?? newClientForm.lastName,
+      };
+      toast.success(`${newClient.firstName} ${newClient.lastName} créé(e) ✓`);
+      setClient(newClient);
+      setNewClientForm(EMPTY_NEW_CLIENT);
+      setStep('form');
+    } catch { toast.error('Erreur création client'); }
+    finally { setCreatingClient(false); }
+  };
 
   useEffect(() => {
     if (step !== 'form' || !client) return;
@@ -539,14 +613,20 @@ export default function FicheProModal({ open, onClose, initialClient, embedded, 
             <h2 className="text-base font-800 text-foreground">💅 Fiche Pro — Choisir un client</h2>
             <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground">✕</button>
           </div>
-          <div className="px-4 py-3 border-b border-border shrink-0">
+          <div className="px-4 py-3 border-b border-border shrink-0 space-y-2">
             <input
               ref={searchRef}
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Rechercher un client..."
+              placeholder="Rechercher un client existant..."
               className="w-full px-3 py-2 text-sm border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
+            <button
+              onClick={() => setStep('new_client')}
+              className="w-full py-2 text-sm font-700 text-primary border-2 border-dashed border-primary/30 rounded-xl hover:bg-primary/5 transition-colors flex items-center justify-center gap-2"
+            >
+              + Créer un nouveau client
+            </button>
           </div>
           <div className="flex-1 overflow-y-auto py-2">
             {searching && <p className="text-center py-4 text-sm text-muted-foreground">Recherche…</p>}
@@ -566,6 +646,132 @@ export default function FicheProModal({ open, onClose, initialClient, embedded, 
                 </span>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Step 1b — Nouveau client form */}
+      {step === 'new_client' && (
+        <div className="relative m-auto w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col max-h-[95vh]">
+          <div className="shrink-0 flex items-center gap-2 px-5 py-4 border-b border-border">
+            <button onClick={() => setStep('picker')} className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground">←</button>
+            <h2 className="text-base font-800 text-foreground">Nouveau client</h2>
+            <button onClick={onClose} className="ml-auto p-1.5 rounded-lg hover:bg-muted text-muted-foreground">✕</button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Prénom *</label>
+                <input value={newClientForm.firstName} onChange={e => setNC('firstName', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Nom *</label>
+                <input value={newClientForm.lastName} onChange={e => setNC('lastName', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Type</label>
+                <select value={newClientForm.clientType} onChange={e => setNC('clientType', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  {CLIENT_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Genre</label>
+                <select value={newClientForm.gender} onChange={e => setNC('gender', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  {GENDER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Téléphone</label>
+                <input value={newClientForm.phone} onChange={e => setNC('phone', e.target.value)} placeholder="06 96 00 00 00"
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">WhatsApp</label>
+                <input value={newClientForm.whatsapp} onChange={e => setNC('whatsapp', e.target.value)} placeholder="06 96 00 00 00"
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Email</label>
+              <input type="email" value={newClientForm.email} onChange={e => setNC('email', e.target.value)} placeholder="client@email.com"
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+            </div>
+            <div className="border border-border rounded-xl p-3 space-y-2 bg-muted/20">
+              <p className="text-xs font-600 text-muted-foreground uppercase tracking-wide">Remise fidélité</p>
+              <select value={newClientForm.loyaltyDiscountType} onChange={e => setNC('loyaltyDiscountType', e.target.value)}
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                {DISCOUNT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              {(newClientForm.loyaltyDiscountType === 'custom' || newClientForm.loyaltyDiscountType === 'vip') && (
+                <div className="flex items-center gap-2">
+                  <input type="number" min={0} max={100} value={newClientForm.loyaltyDiscountValue}
+                    onChange={e => setNC('loyaltyDiscountValue', parseFloat(e.target.value) || 0)}
+                    className="w-24 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                  <span className="text-sm text-muted-foreground">% de remise</span>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Date de naissance</label>
+              <input type="date" value={newClientForm.dateOfBirth} onChange={e => setNC('dateOfBirth', e.target.value)}
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Adresse</label>
+              <input value={newClientForm.address} onChange={e => setNC('address', e.target.value)} placeholder="Rue, numéro..."
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Code postal</label>
+                <input value={newClientForm.postalCode} onChange={e => setNC('postalCode', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Ville</label>
+                <input value={newClientForm.city} onChange={e => setNC('city', e.target.value)}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Pays</label>
+              <select value={newClientForm.country} onChange={e => setNC('country', e.target.value)}
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                {COUNTRY_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Source d'acquisition</label>
+              <select value={newClientForm.acquisitionSource} onChange={e => setNC('acquisitionSource', e.target.value)}
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                <option value="">Non renseigné</option>
+                {ACQ_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-600 text-muted-foreground uppercase tracking-wide block mb-1">Notes internes</label>
+              <textarea value={newClientForm.notes} onChange={e => setNC('notes', e.target.value)} rows={2}
+                placeholder="Préférences, informations importantes..."
+                className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
+            </div>
+          </div>
+          <div className="shrink-0 flex gap-3 px-5 py-4 border-t border-border">
+            <button onClick={() => setStep('picker')}
+              className="flex-1 py-2.5 border border-border rounded-xl text-sm font-600 text-muted-foreground hover:bg-muted transition-colors">
+              Annuler
+            </button>
+            <button onClick={handleCreateClient} disabled={creatingClient || !newClientForm.firstName.trim() || !newClientForm.lastName.trim()}
+              className="flex-1 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-700 hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center gap-2">
+              {creatingClient ? 'Création…' : 'Créer et remplir la Fiche Pro →'}
+            </button>
           </div>
         </div>
       )}

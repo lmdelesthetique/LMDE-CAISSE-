@@ -6,6 +6,7 @@ import Icon from '@/components/ui/AppIcon';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import FicheProModal from '@/components/FicheProModal';
+import ClientFormModal from '@/app/clients/components/ClientFormModal';
 
 const ProDevisPanel = dynamic(() => import('@/app/clients/components/ProDevisPanel'), { ssr: false });
 
@@ -285,8 +286,8 @@ export default function DevisProPage() {
   const [selected, setSelected] = useState<DevisPro | null>(null);
   const [showFicheProModal, setShowFicheProModal] = useState(false);
   const [selectedFichePro, setSelectedFichePro] = useState<any>(null);
-  const [savingFichePro, setSavingFichePro] = useState(false);
-  const [showFicheProPanel, setShowFicheProPanel] = useState(false);
+  const [ficheProInitialClient, setFicheProInitialClient] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
+  const [showNewClientForDevis, setShowNewClientForDevis] = useState(false);
   const [showRelancesView, setShowRelancesView] = useState(false);
   const [showProductDemand, setShowProductDemand] = useState(false);
   const [productDemandData, setProductDemandData] = useState<any[]>([]);
@@ -469,7 +470,6 @@ export default function DevisProPage() {
     setStripeLink(pendingStripe?.stripe_url ?? null);
     setClientSequences([]);
     setSelectedFichePro(null);
-    setShowFicheProPanel(false);
     if (selected.client_id) {
       loadClientSequences(selected.client_id);
       fetch(`/api/clients/${selected.client_id}/pro-profile`)
@@ -1090,31 +1090,6 @@ export default function DevisProPage() {
     if (data.error) { toast.error(data.error); return; }
     toast.success('Séquence arrêtée');
     loadClientSequences(selected.client_id);
-  };
-
-  // ── Save fiche pro from detail panel ────────────────────────────────────────
-  const saveFichePro = async () => {
-    if (!selected?.client_id || !selectedFichePro) return;
-    setSavingFichePro(true);
-    try {
-      const res = await fetch(`/api/clients/${selected.client_id}/pro-profile`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          salon_name: selectedFichePro.salon_name,
-          statut_commercial: selectedFichePro.statut_commercial,
-          besoin_principal: selectedFichePro.besoin_principal ?? [],
-          accompagnement: selectedFichePro.accompagnement ?? [],
-          employe_referent: selectedFichePro.employe_referent,
-          note_pro: selectedFichePro.note_pro,
-        }),
-      });
-      const data = await res.json();
-      if (data.error) { toast.error(data.error); return; }
-      toast.success('Fiche Pro sauvegardée ✓');
-      setShowFicheProPanel(false);
-    } catch { toast.error('Erreur sauvegarde'); }
-    finally { setSavingFichePro(false); }
   };
 
   // ── Save employee on devis ───────────────────────────────────────────────────
@@ -2917,55 +2892,21 @@ export default function DevisProPage() {
                     <Icon name="UserIcon" size={11} /> Voir fiche client
                   </a>
                   <button
-                    onClick={() => setShowFicheProPanel(v => !v)}
+                    onClick={() => {
+                      const cl = selected?.client;
+                      setFicheProInitialClient({
+                        id: selected!.client_id,
+                        firstName: cl?.firstName ?? '',
+                        lastName: cl?.lastName ?? '',
+                      });
+                      setShowFicheProModal(true);
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-600 text-pink-600 hover:underline"
                   >
-                    💅 {showFicheProPanel ? 'Masquer' : 'Fiche Pro'}
+                    💅 Fiche Pro
                     {selectedFichePro && Object.values(selectedFichePro).some(v => v && (Array.isArray(v) ? v.length > 0 : String(v).trim())) && (
                       <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" />
                     )}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Fiche Pro inline editor */}
-            {showFicheProPanel && selectedFichePro !== null && (
-              <div className="px-5 py-4 border-b border-border bg-pink-50/40">
-                <p className="text-[11px] font-700 uppercase tracking-widest text-pink-600 mb-3">💅 Fiche Pro</p>
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-[10px] font-700 text-muted-foreground uppercase tracking-wider">Nom du salon</label>
-                    <input type="text" value={selectedFichePro.salon_name ?? ''} onChange={e => setSelectedFichePro((p: any) => ({ ...p, salon_name: e.target.value }))}
-                      placeholder="Nom du salon / institut"
-                      className="mt-1 w-full px-3 py-1.5 text-xs border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-200" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-700 text-muted-foreground uppercase tracking-wider">Statut commercial</label>
-                    <select value={selectedFichePro.statut_commercial ?? 'prospect'} onChange={e => setSelectedFichePro((p: any) => ({ ...p, statut_commercial: e.target.value }))}
-                      className="mt-1 w-full px-3 py-1.5 text-xs border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-200 bg-white">
-                      {['prospect', 'actif', 'vip', 'inactif'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-700 text-muted-foreground uppercase tracking-wider">Besoin principal</label>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {['ongles', 'cils', 'sourcils', 'soins', 'maquillage', 'formation'].map(v => {
-                        const sel = (selectedFichePro.besoin_principal ?? []).includes(v);
-                        return <button key={v} type="button" onClick={() => setSelectedFichePro((p: any) => ({ ...p, besoin_principal: sel ? (p.besoin_principal ?? []).filter((x: string) => x !== v) : [...(p.besoin_principal ?? []), v] }))}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-700 border transition-colors ${sel ? 'bg-pink-500 text-white border-pink-500' : 'bg-white text-muted-foreground border-border'}`}>{v}</button>;
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-700 text-muted-foreground uppercase tracking-wider">Note pro</label>
-                    <textarea value={selectedFichePro.note_pro ?? ''} onChange={e => setSelectedFichePro((p: any) => ({ ...p, note_pro: e.target.value }))}
-                      rows={2} placeholder="Infos complémentaires..."
-                      className="mt-1 w-full px-3 py-1.5 text-xs border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-200 resize-none" />
-                  </div>
-                  <button onClick={saveFichePro} disabled={savingFichePro}
-                    className="w-full py-2 text-xs font-700 bg-pink-500 text-white rounded-xl hover:bg-pink-600 disabled:opacity-50 transition-colors">
-                    {savingFichePro ? 'Sauvegarde...' : 'Enregistrer la Fiche Pro'}
                   </button>
                 </div>
               </div>
@@ -3287,7 +3228,19 @@ export default function DevisProPage() {
       )}
 
       {/* ── Fiche Pro Modal ── */}
-      <FicheProModal open={showFicheProModal} onClose={() => setShowFicheProModal(false)} />
+      <FicheProModal
+        open={showFicheProModal}
+        onClose={() => { setShowFicheProModal(false); setFicheProInitialClient(null); }}
+        initialClient={ficheProInitialClient}
+        onSaved={() => {
+          if (selected?.client_id) {
+            fetch(`/api/clients/${selected.client_id}/pro-profile`)
+              .then(r => r.json())
+              .then(d => setSelectedFichePro(d.profile ?? {}))
+              .catch(() => {});
+          }
+        }}
+      />
 
       {/* ── Nouveau devis overlay ── */}
       {showNewDevis && (
@@ -3303,17 +3256,23 @@ export default function DevisProPage() {
                   <Icon name="XMarkIcon" size={18} />
                 </button>
               </div>
-              <div className="px-4 py-3 border-b border-border shrink-0">
+              <div className="px-4 py-3 border-b border-border shrink-0 space-y-2">
                 <div className="relative">
                   <Icon name="MagnifyingGlassIcon" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input
                     ref={clientSearchRef}
                     value={clientSearch}
                     onChange={(e) => setClientSearch(e.target.value)}
-                    placeholder="Rechercher un client..."
+                    placeholder="Rechercher un client existant..."
                     className="w-full pl-8 pr-4 py-2 text-sm border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                 </div>
+                <button
+                  onClick={() => setShowNewClientForDevis(true)}
+                  className="w-full py-2 text-sm font-700 text-primary border-2 border-dashed border-primary/30 rounded-xl hover:bg-primary/5 transition-colors flex items-center justify-center gap-2"
+                >
+                  + Créer un nouveau client
+                </button>
               </div>
               <div className="flex-1 overflow-y-auto p-2">
                 {clientSearchLoading ? (
@@ -3416,6 +3375,17 @@ export default function DevisProPage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ── Nouveau client (depuis picker devis) ── */}
+      {showNewClientForDevis && (
+        <ClientFormModal
+          onClose={() => setShowNewClientForDevis(false)}
+          onSaved={(client) => {
+            setShowNewClientForDevis(false);
+            setNewDevisClient(client);
+          }}
+        />
       )}
     </div>
   );
