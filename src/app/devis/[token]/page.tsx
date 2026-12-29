@@ -246,6 +246,12 @@ export default function DevisClientPage() {
     setItems(prev => {
       const exists = prev.find(i => i.id === itemId);
       if (exists) return prev.map(i => i.id === itemId ? { ...i, qty: i.qty + 1 } : i);
+      // If adding a color variant, check if base product exists (admin added without color).
+      // Merge into the base item to preserve its discount, rather than creating a duplicate with no discount.
+      if (color) {
+        const base = prev.find(i => i.id === p.id);
+        if (base) return prev.map(i => i.id === p.id ? { ...i, qty: i.qty + 1 } : i);
+      }
       return [...prev, {
         id: itemId, name: itemName, price: itemPrice, discountPct: 0,
         qty: 1, imageUrl: p.image_url, isBonus: false, isCustom: false,

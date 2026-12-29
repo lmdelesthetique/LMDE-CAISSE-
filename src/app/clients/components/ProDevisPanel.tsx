@@ -631,9 +631,20 @@ function ItemRow({ item, onQtyChange, onRemove, onDiscountChange, variant }: {
           <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
             {discount > 0 ? (
               <>
-                <span className="text-[11px] text-muted-foreground line-through">{item.sellPrice.toFixed(2)} €</span>
-                <span className={`text-[11px] font-700 ${priceColor}`}>{effectivePrice.toFixed(2)} € / unité</span>
-                <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">-{discount}%</span>
+                {item.qty > 1 ? (
+                  <>
+                    <span className="text-[11px] text-muted-foreground line-through">{(item.sellPrice * item.qty).toFixed(2)} €</span>
+                    <span className={`text-[11px] font-700 ${priceColor}`}>{lineTotal.toFixed(2)} €</span>
+                    <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">-{discount}%</span>
+                    <span className="text-[10px] text-muted-foreground">({effectivePrice.toFixed(2)} €/u)</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[11px] text-muted-foreground line-through">{item.sellPrice.toFixed(2)} €</span>
+                    <span className={`text-[11px] font-700 ${priceColor}`}>{effectivePrice.toFixed(2)} €</span>
+                    <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">-{discount}%</span>
+                  </>
+                )}
               </>
             ) : (
               <span className="text-[11px] text-muted-foreground">{item.ref && `${item.ref} · `}{item.sellPrice.toFixed(2)} € / unité{item.isCustom && <span className="ml-1 text-amber-600 font-600">· à sourcer</span>}</span>
