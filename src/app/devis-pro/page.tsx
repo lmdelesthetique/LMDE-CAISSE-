@@ -2890,7 +2890,7 @@ export default function DevisProPage() {
                   {selected.client.phone && <p><Icon name="PhoneIcon" size={11} className="inline mr-1" />{selected.client.phone}</p>}
                   {selected.client.address && <p><Icon name="MapPinIcon" size={11} className="inline mr-1" />{selected.client.address}{selected.client.city ? `, ${selected.client.city}` : ''}</p>}
                 </div>
-                <div className="flex items-center gap-3 mt-2">
+                <div className="flex items-center gap-3 mt-2 flex-wrap">
                   <a href={`/clients?id=${selected.client_id}`}
                     className="inline-flex items-center gap-1 text-xs font-600 text-primary hover:underline">
                     <Icon name="UserIcon" size={11} /> Voir fiche client
@@ -2912,6 +2912,16 @@ export default function DevisProPage() {
                       <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" />
                     )}
                   </button>
+                  {selected.is_general && selected.client_token && (
+                    <a
+                      href={`${process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '')}/devis/${selected.client_token}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-600 text-purple-600 hover:underline"
+                    >
+                      🛍️ Portail client ↗
+                    </a>
+                  )}
                 </div>
               </div>
             )}

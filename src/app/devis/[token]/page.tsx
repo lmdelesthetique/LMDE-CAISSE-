@@ -555,9 +555,37 @@ export default function DevisClientPage() {
           <div className="absolute bottom-0 left-0 w-24 h-24 rounded-full translate-y-1/3 -translate-x-1/4 pointer-events-none" style={{background:'#F5EFE6',opacity:0.06}} />
           <div className="relative">
             <p className="text-[10px] uppercase font-medium mb-3" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.2em'}}>✦ Votre espace privilégié</p>
-            <h2 className="text-2xl font-semibold mb-5" style={{fontFamily:'var(--font-playfair)',color:'#F5EFE6'}}>
+            <h2 className="text-2xl font-semibold mb-4" style={{fontFamily:'var(--font-playfair)',color:'#F5EFE6'}}>
               {clientFirst ? `Bonjour, ${clientFirst}` : 'Bonjour'}
             </h2>
+
+            {/* Privilege badges — always visible */}
+            <div className="flex flex-wrap gap-2 mb-5">
+              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{background:'rgba(197,165,114,0.18)',border:'1px solid rgba(197,165,114,0.4)'}}>
+                <span style={{color:'#C5A572',fontSize:'11px'}}>💎</span>
+                <span className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.06em'}}>Tarif professionnel</span>
+              </span>
+              {devis?.free_shipping && (
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{background:'rgba(245,239,230,0.12)',border:'1px solid rgba(245,239,230,0.3)'}}>
+                  <span style={{fontSize:'11px'}}>🚚</span>
+                  <span className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:'#F5EFE6',opacity:0.9,letterSpacing:'0.06em'}}>Livraison offerte</span>
+                </span>
+              )}
+              {(devis?.discount_pct ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{background:'rgba(197,165,114,0.18)',border:'1px solid rgba(197,165,114,0.4)'}}>
+                  <span style={{fontSize:'11px'}}>✂️</span>
+                  <span className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:'#C5A572',letterSpacing:'0.06em'}}>−{devis!.discount_pct}% sur tout</span>
+                </span>
+              )}
+              {(devis?.credit ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{background:'rgba(245,239,230,0.12)',border:'1px solid rgba(245,239,230,0.3)'}}>
+                  <span style={{fontSize:'11px'}}>🎁</span>
+                  <span className="text-[10px] font-medium" style={{fontFamily:'var(--font-jost)',color:'#F5EFE6',opacity:0.9,letterSpacing:'0.06em'}}>{devis!.credit.toFixed(0)} € offerts</span>
+                </span>
+              )}
+            </div>
+
+            {/* Status pill */}
             {isInteractiveCopy ? (
               <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{background:'rgba(197,165,114,0.15)',border:'1px solid rgba(197,165,114,0.35)'}}>
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{background:'#C5A572'}} />
