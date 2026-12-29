@@ -134,6 +134,7 @@ export default function DevisClientPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [activeCopy, setActiveCopy] = useState<CopyDevis | null>(null);
   const [copyHistory, setCopyHistory] = useState<CopyDevis[]>([]);
   const [submitToken, setSubmitToken] = useState<string | null>(null);
@@ -269,6 +270,11 @@ export default function DevisClientPage() {
   const gapToNextTier = nextTier ? nextTier.min - rawTotal : 0;
   const isInteractiveCopy = !!(activeCopy && activeCopy.statut === 'envoye' && !activeCopy.client_response);
   const isWaitingCopy = !!(activeCopy && !isInteractiveCopy);
+  const clientFirst = (() => {
+    const f = devis?.client?.first_name?.trim() ?? '';
+    const l = devis?.client?.last_name?.trim() ?? '';
+    return (f && !/^\d+$/.test(f)) ? f : l || '';
+  })();
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const changeQty = useCallback((id: string, delta: number) => {
@@ -326,6 +332,45 @@ export default function DevisClientPage() {
       if (res.ok) { setDraftSaved(true); setTimeout(() => setDraftSaved(false), 2500); }
     } catch {}
     finally { setSavingDraft(false); }
+  };
+
+  const downloadHistoryPdf = async (c: CopyDevis) => {
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const clientName = `${devis?.client?.first_name ?? ''} ${devis?.client?.last_name ?? ''}`.trim();
+    doc.setFillColor(26, 26, 26);
+    doc.rect(0, 0, 210, 40, 'F');
+    doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(184, 150, 12);
+    doc.text('LE MONDE DE L\'ESTHÉTIQUE', 20, 20);
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.setTextColor(200, 200, 200);
+    doc.text('Récapitulatif de commande', 20, 28);
+    doc.setTextColor(0); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
+    doc.text(`Commande : ${c.numero}`, 20, 52);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(80);
+    doc.text(`Client : ${clientName}`, 20, 60);
+    doc.text(`Date : ${new Date(c.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 20, 67);
+    doc.text(`Statut : ${c.statut === 'livre' ? 'Livré' : 'Annulé'}`, 20, 74);
+    const rows = mapItems(c.items).map(item => [
+      item.name, String(item.qty),
+      item.discountPct > 0 ? `-${item.discountPct}%` : '—',
+      `${(item.price * (1 - item.discountPct / 100) * item.qty).toFixed(2)} €`,
+    ]);
+    autoTable(doc, {
+      startY: 84,
+      head: [['Article', 'Qté', 'Remise', 'Total']],
+      body: rows,
+      headStyles: { fillColor: [184, 150, 12], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [253, 248, 240] },
+      styles: { fontSize: 9, textColor: [30, 30, 30] },
+      columnStyles: { 0: { cellWidth: 95 }, 1: { cellWidth: 18, halign: 'center' }, 2: { cellWidth: 25, halign: 'center' }, 3: { cellWidth: 32, halign: 'right' } },
+    });
+    const finalY = (doc as any).lastAutoTable?.finalY ?? 150;
+    doc.setDrawColor(184, 150, 12); doc.setLineWidth(0.5);
+    doc.line(130, finalY + 8, 190, finalY + 8);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(0);
+    doc.text(`Total : ${(c.client_pays ?? 0).toFixed(2)} €`, 190, finalY + 16, { align: 'right' });
+    doc.save(`${c.numero}.pdf`);
   };
 
   const submit = async (type: 'accepted' | 'modified') => {
@@ -405,7 +450,7 @@ export default function DevisClientPage() {
   );
 
   if (err) return (
-    <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
       <div className="text-center max-w-sm">
         <div className="text-5xl mb-4">😕</div>
         <h1 className="text-lg font-bold text-gray-800 mb-2">Devis non disponible</h1>
@@ -419,7 +464,7 @@ export default function DevisClientPage() {
     const clientFirst = (() => { const f = devis?.client?.first_name?.trim() ?? ''; const l = devis?.client?.last_name?.trim() ?? ''; return (f && !/^\d+$/.test(f)) ? f : l || ''; })();
     // General / express order: show success + allow re-ordering
     if (devis?.is_general) return (
-      <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
           <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
             <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -455,7 +500,7 @@ export default function DevisClientPage() {
     );
     // Standard devis: permanent thank-you page
     return (
-      <div className="min-h-screen bg-[#FDF8F0] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F5F0E8] flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
           <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5">
             <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -473,69 +518,85 @@ export default function DevisClientPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FDF8F0]">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-4 py-4 sticky top-0 z-10">
+    <div className="min-h-screen bg-[#F5F0E8]">
+      {/* Header premium */}
+      <div className="bg-[#1a1a1a] px-4 py-3 sticky top-0 z-10">
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold">Le Monde de l&apos;Esthétique</p>
-            <h1 className="text-base font-bold text-gray-900">Devis {devis?.numero}</h1>
+            <p className="text-[10px] text-[#B8960C] uppercase tracking-widest font-bold">Le Monde de l&apos;Esthétique</p>
+            <p className="text-[11px] text-white/40 mt-0.5">Espace client</p>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-gray-400">Bonjour,</p>
-            <p className="text-sm font-semibold text-gray-800">
-              {devis?.client?.first_name} {devis?.client?.last_name}
-            </p>
+          <div className="w-9 h-9 rounded-full bg-[#B8960C] flex items-center justify-center shadow-lg">
+            <span className="text-sm font-bold text-white">
+              {((devis?.client?.first_name?.[0] ?? devis?.client?.last_name?.[0] ?? '?')).toUpperCase()}
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="max-w-lg mx-auto px-4 py-5 pb-52">
-        {/* Intro */}
-        {devis?.is_general ? (
-          isInteractiveCopy ? (
-            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-5">
-              <p className="text-sm font-bold text-blue-800 mb-1">📬 Devis à valider — {activeCopy?.numero}</p>
-              <p className="text-sm text-blue-700/80 leading-relaxed">
-                L&apos;équipe vous a préparé un devis. Vérifiez les articles, ajustez si besoin, puis validez.
-              </p>
-            </div>
-          ) : isWaitingCopy ? (
-            <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 mb-5">
-              <p className="text-sm font-bold text-orange-800 mb-1">⏳ Commande en cours — {activeCopy?.numero}</p>
-              <p className="text-sm text-orange-700/80 leading-relaxed">
-                {activeCopy?.statut === 'pret'
-                  ? 'Votre commande est prête ! L\'équipe vous contactera pour la livraison ou le retrait.'
-                  : 'Votre commande est en cours de préparation. L\'équipe vous contactera prochainement.'}
-              </p>
-            </div>
-          ) : (
-            <div className="bg-[#B8960C]/10 border border-[#B8960C]/30 rounded-2xl p-4 mb-5">
-              <p className="text-sm font-bold text-[#8B6F0A] mb-1">📋 Votre espace commande</p>
-              <p className="text-sm text-[#8B6F0A]/80 leading-relaxed">
-                Retirez les produits dont vous n&apos;avez pas besoin ce mois-ci, puis validez. Cette page est toujours accessible pour passer une commande express.
-              </p>
-            </div>
-          )
-        ) : (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
-            <p className="text-sm text-amber-800 leading-relaxed">
-              Voici votre devis personnalisé. Vous pouvez <strong>retirer des produits</strong> ou en <strong>ajouter depuis notre catalogue</strong>, puis valider directement depuis cette page.
+      <div className="max-w-lg mx-auto px-4 pb-52">
+        {/* Hero welcome */}
+        <div className="bg-gradient-to-br from-[#1a1a1a] via-[#2a1f08] to-[#1a1a1a] rounded-b-3xl px-6 pt-6 pb-8 mb-5 relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-40 h-40 bg-[#B8960C]/8 rounded-full -translate-y-1/2 translate-x-1/4 pointer-events-none" />
+          <div className="absolute bottom-0 left-6 w-24 h-24 bg-[#B8960C]/5 rounded-full translate-y-1/2 pointer-events-none" />
+          <div className="relative">
+            <p className="text-[#B8960C] text-[11px] font-bold uppercase tracking-widest mb-2">✦ Votre espace privilégié</p>
+            <h2 className="text-white text-2xl font-bold mb-4">
+              {clientFirst ? `Bonjour, ${clientFirst} 👑` : 'Bonjour 👑'}
+            </h2>
+            {/* Status pill */}
+            {isInteractiveCopy ? (
+              <div className="inline-flex items-center gap-2 bg-blue-500/20 border border-blue-400/30 rounded-full px-3 py-1.5">
+                <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+                <span className="text-blue-300 text-xs font-semibold">Devis en attente — {activeCopy?.numero}</span>
+              </div>
+            ) : isWaitingCopy ? (
+              <div className="inline-flex items-center gap-2 bg-orange-500/20 border border-orange-400/30 rounded-full px-3 py-1.5">
+                <div className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
+                <span className="text-orange-300 text-xs font-semibold">
+                  {activeCopy?.statut === 'pret' ? '✅ Commande prête !' : '⏳ En préparation'} — {activeCopy?.numero}
+                </span>
+              </div>
+            ) : copySubmittedBanner ? (
+              <div className="inline-flex items-center gap-2 bg-emerald-500/20 border border-emerald-400/30 rounded-full px-3 py-1.5">
+                <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span className="text-emerald-300 text-xs font-semibold">Commande envoyée — {copySubmittedBanner}</span>
+              </div>
+            ) : devis?.is_general ? (
+              <div className="inline-flex items-center gap-2 bg-[#B8960C]/20 border border-[#B8960C]/30 rounded-full px-3 py-1.5">
+                <div className="w-2 h-2 rounded-full bg-[#B8960C]" />
+                <span className="text-[#B8960C] text-xs font-semibold">✨ Prête à commander</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-3 py-1.5">
+                <span className="text-white/70 text-xs font-semibold">Devis personnalisé</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Context message below hero */}
+        {isInteractiveCopy && (
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-5">
+            <p className="text-sm text-blue-800 leading-relaxed">
+              L&apos;équipe vous a préparé un devis. Vérifiez les articles, ajustez si besoin, puis validez directement depuis cette page.
             </p>
           </div>
         )}
-
-        {/* Copy just submitted — inline confirmation */}
-        {copySubmittedBanner && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-5 flex items-start gap-3">
-            <svg className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
-            <div className="flex-1">
-              <p className="text-sm font-bold text-emerald-800">Réponse envoyée — {copySubmittedBanner}</p>
-              <p className="text-sm text-emerald-700 mt-0.5">L&apos;équipe prépare votre commande. Vous pouvez passer une nouvelle commande ci-dessous.</p>
-              <button onClick={() => setCopySubmittedBanner(null)} className="text-xs text-emerald-600 font-semibold mt-1 hover:text-emerald-800">Fermer</button>
-            </div>
+        {isWaitingCopy && (
+          <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 mb-5">
+            <p className="text-sm text-orange-800 leading-relaxed">
+              {activeCopy?.statut === 'pret'
+                ? 'Votre commande est prête ! L\'équipe vous contactera pour la livraison ou le retrait.'
+                : 'Votre commande est en cours de préparation. L\'équipe vous contactera prochainement.'}
+            </p>
+          </div>
+        )}
+        {!devis?.is_general && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
+            <p className="text-sm text-amber-800 leading-relaxed">
+              Voici votre devis personnalisé. Vérifiez les articles, ajustez si besoin, puis validez.
+            </p>
           </div>
         )}
 
@@ -943,30 +1004,73 @@ export default function DevisClientPage() {
           </div>
         </div>
 
-        {/* Order history */}
+        {/* Order history — accordion */}
         {copyHistory.length > 0 && (
-          <div className="mt-6">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Historique des commandes</p>
-            <div className="space-y-3">
+          <div className="mt-8">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-1 h-5 bg-[#B8960C] rounded-full" />
+              <p className="text-sm font-bold text-gray-900">Historique des commandes</p>
+              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full font-semibold">{copyHistory.length}</span>
+            </div>
+            <div className="space-y-2">
               {copyHistory.map(c => (
-                <div key={c.id} className="bg-white rounded-2xl border border-gray-100 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                <div key={c.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                  <button
+                    onClick={() => setExpandedHistoryId(expandedHistoryId === c.id ? null : c.id)}
+                    className="w-full px-4 py-4 flex items-center gap-3 text-left active:bg-gray-50 transition-colors"
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 ${c.statut === 'livre' ? 'bg-emerald-50' : 'bg-gray-50'}`}>
+                      {c.statut === 'livre' ? '✅' : '❌'}
+                    </div>
+                    <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-gray-900">{c.numero}</p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         {new Date(c.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                        {' · '}
+                        {(c.items ?? []).length} article{(c.items ?? []).length > 1 ? 's' : ''}
                       </p>
                     </div>
-                    <span className={`text-xs font-bold px-2 py-1 rounded-full flex-shrink-0 ${
-                      c.statut === 'livre' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
-                    }`}>
-                      {c.statut === 'livre' ? '✅ Livré' : '❌ Annulé'}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    <p className="text-xs text-gray-500">{(c.items ?? []).length} article{(c.items ?? []).length > 1 ? 's' : ''}</p>
-                    <p className="text-sm font-bold text-[#B8960C]">{(c.client_pays ?? 0).toFixed(2)} €</p>
-                  </div>
+                    <div className="flex flex-col items-end flex-shrink-0">
+                      <p className="text-sm font-bold text-[#B8960C]">{(c.client_pays ?? 0).toFixed(2)} €</p>
+                      <svg className={`w-4 h-4 text-gray-400 mt-1 transition-transform duration-200 ${expandedHistoryId === c.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </div>
+                  </button>
+                  {expandedHistoryId === c.id && (
+                    <div className="border-t border-gray-50 px-4 pb-4">
+                      <div className="space-y-3 mt-3">
+                        {mapItems(c.items).map((item, idx) => (
+                          <div key={idx} className="flex items-center gap-3">
+                            {item.imageUrl ? (
+                              <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50 border border-gray-100">
+                                <Image src={item.imageUrl} alt={item.name} width={44} height={44} className="w-full h-full object-cover" />
+                              </div>
+                            ) : (
+                              <div className="w-11 h-11 rounded-xl bg-gray-100 flex-shrink-0 flex items-center justify-center text-xl">💅</div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-gray-800 leading-tight">{item.name}</p>
+                              <p className="text-xs text-gray-400 mt-0.5">
+                                x{item.qty}
+                                {item.discountPct > 0 && <span className="ml-1 text-emerald-600">-{item.discountPct}%</span>}
+                                {' · '}{(item.price * (1 - item.discountPct / 100) * item.qty).toFixed(2)} €
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => downloadHistoryPdf(c)}
+                        className="mt-4 w-full py-3 rounded-xl bg-[#1a1a1a] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-gray-800 active:scale-[.98] transition-all"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        Télécharger le récapitulatif PDF
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
