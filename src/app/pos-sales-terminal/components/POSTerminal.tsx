@@ -653,6 +653,8 @@ export default function POSTerminal() {
   const [sessionChecked, setSessionChecked] = useState(false);
   const [showOuverture, setShowOuverture] = useState(false);
   const [caisseSession, setCaisseSession] = useState<{ fond_ouverture: number; cash_in_today: number; cash_expenses_today: number } | null>(null);
+  const [suggestedFond, setSuggestedFond] = useState<number | null>(null);
+  const [suggestedFondDate, setSuggestedFondDate] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/caisse/sessions')
@@ -662,6 +664,11 @@ export default function POSTerminal() {
           setCaisseSession(data);
           setShowOuverture(false);
         } else {
+          // Session not open yet — show suggested fond from last closing
+          if (data?.suggested_fond != null) {
+            setSuggestedFond(data.suggested_fond);
+            setSuggestedFondDate(data.suggested_from_date ?? null);
+          }
           setShowOuverture(true);
         }
       })
@@ -2589,7 +2596,11 @@ export default function POSTerminal() {
 
       {/* Ouverture de caisse modal */}
       {showOuverture && sessionChecked && (
-        <OuvertureCaisseModal onConfirm={handleOuvertureConfirm} />
+        <OuvertureCaisseModal
+          onConfirm={handleOuvertureConfirm}
+          suggestedFond={suggestedFond}
+          suggestedFondDate={suggestedFondDate}
+        />
       )}
 
       {/* Marketing IA panel */}

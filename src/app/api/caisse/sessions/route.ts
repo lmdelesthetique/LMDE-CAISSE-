@@ -55,7 +55,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  if (!data) return NextResponse.json(null);
+  if (!data) {
+    // Session not yet open — return suggested fond from last closed session
+    const { data: last } = await supabase
+      .from('caisse_sessions')
+      .select('fond_demain, date')
+      .eq('statut', 'cloturee')
+      .not('fond_demain', 'is', null)
+      .order('date', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return NextResponse.json({ suggested_fond: last?.fond_demain ?? null, suggested_from_date: last?.date ?? null });
+  }
 
   // Fetch ALL real (non-demo) receipts of the day
   // Use 'or' filter so null is_demo also passes (not yet set = real sale)
@@ -110,6 +121,17 @@ export async function POST(req: NextRequest) {
 
   if (existing) return NextResponse.json(existing);
 
+  // Fetch fond_demain from last closed session to include in response for validation
+  const { data: lastSession } = await supabase
+    .from('caisse_sessions')
+    .select('fond_demain')
+    .eq('statut', 'cloturee')
+    .not('fond_demain', 'is', null)
+    .order('date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const suggestedFond = lastSession?.fond_demain ?? null;
+
   const { data, error } = await supabase
     .from('caisse_sessions')
     .insert({
@@ -127,7 +149,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
   }
 
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json({ ...data, suggested_fond: suggestedFond }, { status: 201 });
 }
 
 // ─── PATCH /api/caisse/sessions — close session ───────────────────────────────
@@ -163,7 +185,7 @@ export async function PATCH(req: NextRequest) {
       .gte('created_at', dayStart(date))
       .lte('created_at', dayEnd(date))
       .eq('status', 'completed')
-      .neq('is_demo', true);
+      .or('is_demo.is.null,is_demo.eq.false');
 
     const cashIn = (allReceipts ?? []).reduce((sum, r) => {
       const amount = parseFloat(String(r.total_amount ?? 0));

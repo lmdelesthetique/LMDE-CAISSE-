@@ -257,8 +257,20 @@ export default function ClotureCaissePage() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err?.error || 'Échec de la clôture caisse');
       }
-      toast.success('Caisse clôturée avec succès');
+
+      // Sauvegarder aussi le résumé de journée en même temps
+      if (summary) {
+        await saveDaySummary(summary, cashierName, notes);
+      }
+
+      toast.success('Caisse clôturée et journée enregistrée');
       setCaisseSession(null);
+
+      // Recharger l'historique pour refléter la nouvelle session clôturée
+      fetch('/api/caisse/history?limit=30')
+        .then(r => r.ok ? r.json() : [])
+        .then(d => setSessions(Array.isArray(d) ? d : []))
+        .catch(() => {});
     } catch (e: any) {
       toast.error(e?.message ?? 'Erreur lors de la clôture');
     } finally {
@@ -515,10 +527,11 @@ ${notes ? `<h2>Notes de clôture</h2><p style="padding:8px;background:#f9f9f9;bo
             <button
               onClick={handleSave}
               disabled={saving || !summary}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-600 hover:opacity-90 disabled:opacity-40 transition-opacity"
+              className="flex items-center gap-2 px-4 py-2 bg-muted text-muted-foreground border border-border rounded-xl text-sm font-600 hover:opacity-90 disabled:opacity-40 transition-opacity"
+              title="Enregistre uniquement le résumé de journée sans clôturer le fond de caisse"
             >
-              {saving ? <Icon name="ArrowPathIcon" size={15} className="animate-spin" /> : <Icon name="CheckIcon" size={15} />}
-              Clôturer la journée
+              {saving ? <Icon name="ArrowPathIcon" size={15} className="animate-spin" /> : <Icon name="DocumentCheckIcon" size={15} />}
+              Enregistrer résumé
             </button>
           </div>
         </div>
@@ -653,6 +666,29 @@ ${notes ? `<h2>Notes de clôture</h2><p style="padding:8px;background:#f9f9f9;bo
               )}
             </div>
 
+            {/* Alerte si fond compté = fond ouverture alors que des espèces sont attendues */}
+            {fondCompte > 0 && fondCompte === caisseSession.fond_ouverture && (caisseSession.cash_in_today ?? 0) > 2 && (
+              <div className="bg-red-50 border border-red-300 rounded-xl px-4 py-3">
+                <p className="text-sm font-700 text-red-800">
+                  ⚠️ Attention : vous avez compté {fondCompte.toFixed(2)} €, soit exactement le fond d'ouverture.
+                </p>
+                <p className="text-xs text-red-600 mt-1">
+                  Selon les ventes espèces du jour ({(caisseSession.cash_in_today ?? 0).toFixed(2)} €), il devrait y avoir environ {fondTheorique.toFixed(2)} € dans le tiroir.
+                  Avez-vous déposé des espèces dans le coffre sans l'enregistrer ? Si oui, enregistrez-le comme dépense ou dépôt en banque avant de clôturer.
+                </p>
+              </div>
+            )}
+
+            {/* Alerte si fond compté = 0 et espèces attendues */}
+            {fondCompte === 0 && fondTheorique > 5 && (
+              <div className="bg-red-50 border border-red-300 rounded-xl px-4 py-3">
+                <p className="text-sm font-700 text-red-800">⚠️ Fond compté à 0 € — Vérifiez le comptage</p>
+                <p className="text-xs text-red-600 mt-1">
+                  Le fond théorique attendu est {fondTheorique.toFixed(2)} €. Si le tiroir est vide, enregistrez un dépôt en banque ou un retrait.
+                </p>
+              </div>
+            )}
+
             {/* Close button */}
             <button
               onClick={handleCloseCaisse}
@@ -662,7 +698,7 @@ ${notes ? `<h2>Notes de clôture</h2><p style="padding:8px;background:#f9f9f9;bo
               {closingSession ? (
                 <><Icon name="ArrowPathIcon" size={16} className="animate-spin" />Clôture en cours…</>
               ) : (
-                <><Icon name="LockClosedIcon" size={16} />Clôturer la caisse</>
+                <><Icon name="LockClosedIcon" size={16} />Clôturer la caisse + enregistrer la journée</>
               )}
             </button>
           </div>
